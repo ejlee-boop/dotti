@@ -189,6 +189,8 @@ button,label,input,select{touch-action:manipulation}
     <h2>그리드</h2>
     <label class="chk"><input type="checkbox" id="gOn" checked>그리드 보기</label>
     <div class="row"><label for="maj">굵은 선 간격</label><input type="range" id="majR" min="0" max="20"><input type="number" id="maj" min="0" max="50"></div>
+    <div class="row"><label for="majA">굵은 선 진하기 %</label><input type="range" id="majAR" min="0" max="100"><input type="number" id="majA" min="0" max="100"></div>
+    <div class="row"><label for="majW">굵은 선 두께</label><input type="range" id="majWR" min="1" max="4" step="0.5"><input type="number" id="majW" min="1" max="6" step="0.5"></div>
     <p class="note">그리드 색은 위 색 패널에서 "그리드"를 눌러 바꿔요.</p>
     <label class="chk"><input type="checkbox" id="ulOn">원본 그림 겹쳐 보기</label>
     <div class="row"><label for="ul">원본 투명도</label><input type="range" id="ulR" min="5" max="100"><input type="number" id="ul" min="5" max="100"></div>
@@ -232,7 +234,7 @@ button,label,input,select{touch-action:manipulation}
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
 const MM={mm:1,cm:10,in:25.4};
-const S={cols:24,rows:36,thr:128,cov:35,inv:false,trim:true,useCol:false,half:false,ps:100,bw:1,dt:'pen',press:true,penOnly:false,skOn:true,lock:true,
+const S={cols:24,rows:36,thr:128,cov:35,inv:false,trim:true,useCol:false,half:false,majA:50,majW:2,ps:100,bw:1,dt:'pen',press:true,penOnly:false,skOn:true,lock:true,
   unit:'mm',cellMM:3,marMM:5,cwMM:100,chMM:150,cellAuto:true,dpi:300,dot:90,dotC:'#101418',bgC:'#ffffff',bgOff:false,
   gOn:true,gC:'#c9ced4',maj:0,ulOn:false,ul:35,snap:true,xGrid:false};
 let dots=[];               // {x,y,c} centers in grid units
@@ -335,7 +337,7 @@ function render(g,o){
     const lines=(every,width)=>{g.beginPath();for(let i=0;i<=S.cols;i++)if(i%every==0){const x=ox+i*s;g.moveTo(x,oy);g.lineTo(x,oy+H)}for(let j=0;j<=S.rows;j++)if(j%every==0){const y=oy+j*s;g.moveTo(ox,y);g.lineTo(ox+W,y)}g.lineWidth=width;g.stroke()};
     g.strokeStyle=S.gC;
     if(s>=4||o.export)lines(1,lw);
-    if(S.maj>0&&(s*S.maj>=4||o.export)){g.strokeStyle=darken(S.gC);lines(S.maj,lw*2)}
+    if(S.maj>0&&S.majA>0&&(s*S.maj>=4||o.export)){g.globalAlpha=S.majA/100;g.strokeStyle=darken(S.gC);lines(S.maj,lw*S.majW);g.globalAlpha=1}
     g.strokeStyle=S.gC;g.lineWidth=lw;g.strokeRect(ox,oy,W,H);
   }
   const r0=S.dot/200*s,by={};
@@ -505,7 +507,7 @@ function scaleSel(f){if(!sel.size){toast('이동 모드에서 먼저 점을 골�
 $('psUp').onclick=()=>scaleSel(1.15);$('psDown').onclick=()=>scaleSel(1/1.15);
 $('psReset').onclick=()=>{if(!sel.size){toast('이동 모드에서 먼저 점을 골라 주세요');return}push();for(const d of sel)d.r=1;draw();save()};
 $('dotMM').addEventListener('change',()=>{const v=+$('dotMM').value;if(v>0){S.dot=Math.round(Math.max(5,Math.min(300,v/geo().c*100))*10)/10;syncUI();draw();save()}});
-pair('maj','maj',()=>{draw();save()});
+pair('maj','maj',()=>{draw();save()});pair('majA','majA',()=>{draw();save()});pair('majW','majW',()=>{draw();save()});
 pair('ul','ul',()=>{S.ulOn=true;$('ulOn').checked=true;draw();save()});
 ['colsR','rowsR','thrR','covR'].forEach(id=>$(id).dataset.lazy=1);
 function resizeGrid(){push();dots=dots.filter(d=>d.x<S.cols&&d.y<S.rows);syncUI();fit();draw();save()}
@@ -649,7 +651,7 @@ stage.addEventListener('dragleave',()=>stage.classList.remove('drag'));
 stage.addEventListener('drop',e=>{e.preventDefault();stage.classList.remove('drag');openFile(e.dataTransfer.files[0])});
 
 function syncUI(){
-  for(const k of ['cols','rows','thr','cov','dot','maj','ul','ps','bw']){$(k).value=S[k];const r=$(k+'R');if(r)r.value=S[k]}
+  for(const k of ['cols','rows','thr','cov','dot','maj','majA','majW','ul','ps','bw']){$(k).value=S[k];const r=$(k+'R');if(r)r.value=S[k]}
   for(const k of ['inv','trim','useCol','half','press','penOnly','skOn','lock','gOn','ulOn','snap','bgOff'])$(k).checked=S[k];
   document.querySelectorAll('[data-dt]').forEach(b=>b.classList.toggle('on',b.dataset.dt==S.dt));
   document.querySelectorAll('[data-xg]').forEach(b=>b.classList.toggle('on',+b.dataset.xg==+S.xGrid));
@@ -662,7 +664,7 @@ function svgText(){
   const o=outSize(),G=geo(),c=G.c,mx=G.gx,my=G.gy,r=c*S.dot/200,f=v=>+v.toFixed(3);
   let s=`<svg xmlns="http://www.w3.org/2000/svg" width="${f(o.wmm)}mm" height="${f(o.hmm)}mm" viewBox="0 0 ${f(o.wmm)} ${f(o.hmm)}">`;
   if(!S.bgOff)s+=`<rect width="100%" height="100%" fill="${S.bgC}"/>`;
-  if(S.xGrid){const lw=f(Math.max(.05,c/24));s+=`<g stroke="${S.gC}" stroke-width="${lw}" fill="none">`;for(let i=0;i<=S.cols;i++)s+=`<line x1="${f(mx+i*c)}" y1="${f(my)}" x2="${f(mx+i*c)}" y2="${f(my+S.rows*c)}"/>`;for(let j=0;j<=S.rows;j++)s+=`<line x1="${f(mx)}" y1="${f(my+j*c)}" x2="${f(mx+S.cols*c)}" y2="${f(my+j*c)}"/>`;s+='</g>';if(S.maj>0){s+=`<g stroke="${darken(S.gC)}" stroke-width="${f(lw*2)}" fill="none">`;for(let i=0;i<=S.cols;i+=S.maj)s+=`<line x1="${f(mx+i*c)}" y1="${f(my)}" x2="${f(mx+i*c)}" y2="${f(my+S.rows*c)}"/>`;for(let j=0;j<=S.rows;j+=S.maj)s+=`<line x1="${f(mx)}" y1="${f(my+j*c)}" x2="${f(mx+S.cols*c)}" y2="${f(my+j*c)}"/>`;s+='</g>'}}
+  if(S.xGrid){const lw=f(Math.max(.05,c/24));s+=`<g stroke="${S.gC}" stroke-width="${lw}" fill="none">`;for(let i=0;i<=S.cols;i++)s+=`<line x1="${f(mx+i*c)}" y1="${f(my)}" x2="${f(mx+i*c)}" y2="${f(my+S.rows*c)}"/>`;for(let j=0;j<=S.rows;j++)s+=`<line x1="${f(mx)}" y1="${f(my+j*c)}" x2="${f(mx+S.cols*c)}" y2="${f(my+j*c)}"/>`;s+='</g>';if(S.maj>0&&S.majA>0){s+=`<g stroke="${darken(S.gC)}" stroke-width="${f(lw*S.majW)}" stroke-opacity="${S.majA/100}" fill="none">`;for(let i=0;i<=S.cols;i+=S.maj)s+=`<line x1="${f(mx+i*c)}" y1="${f(my)}" x2="${f(mx+i*c)}" y2="${f(my+S.rows*c)}"/>`;for(let j=0;j<=S.rows;j+=S.maj)s+=`<line x1="${f(mx)}" y1="${f(my+j*c)}" x2="${f(mx+S.cols*c)}" y2="${f(my+j*c)}"/>`;s+='</g>'}}
   const by={};for(const d of dots)(by[d.c]||(by[d.c]=[])).push(d);
   for(const col in by){s+=`<g fill="${col}">`;for(const d of by[col])s+=`<circle cx="${f(mx+d.x*c)}" cy="${f(my+d.y*c)}" r="${f(r*(d.r||1))}"/>`;s+='</g>'}
   return s+'</svg>';
