@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <title>Dotti 원형 도트 변환기</title>
-<meta name="claude:search" content="손으로 그린 그림을 불러와 그리드 위의 원형 도트 작업으로 바꾸는 도구입니다. 그리드 칸 수, 점 크기(전체와 점 하나하나), 색을 조절하고 도트를 직접 끌어 옮기거나 추가, 삭제할 수 있습니다. 캔버스 가로·세로 크기(mm, cm, inch)와 DPI를 정하고, 원형·사각형 컬러 팔레트와 RGB, CMYK 값으로 색을 고른 뒤 타투 도안용 PNG나 SVG로 내보냅니다. 십자수 도안이나 닷워크 도안 생성기와 비슷합니다.">
+<meta name="claude:search" content="손으로 그린 그림을 불러와 그리드 위의 원형 도트 작업으로 바꾸는 도구입니다. 그리드 칸 수, 점 크기(전체와 점 하나하나), 색을 조절하고 도트를 직접 끌어 옮기거나 추가, 삭제하고, 펜슬로 직접 그리면 바로 점으로 바뀝니다. 캔버스 가로·세로 크기(mm, cm, inch)와 DPI를 정하고, 원형·사각형 컬러 팔레트와 RGB, CMYK 값으로 색을 고른 뒤 타투 도안용 PNG나 SVG로 내보냅니다. 십자수 도안이나 닷워크 도안 생성기와 비슷합니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -96,6 +96,7 @@ button,label,input,select{touch-action:manipulation}
     <button data-mode="add" title="도트 추가 (B)">추가 <kbd>B</kbd></button>
     <button data-mode="erase" title="도트 지우기 (E)">지우기 <kbd>E</kbd></button>
     <button data-mode="paint" title="도트 색 칠하기 (P)">칠하기 <kbd>P</kbd></button>
+    <button data-mode="draw" title="그리면 바로 점이 찍혀요 (D)">그리기 <kbd>D</kbd></button>
     <button data-mode="size" title="누르거나 문지른 점을 정한 크기로 (S)">점 크기 <kbd>S</kbd></button>
     <button data-mode="pan" title="화면 이동 (H, 스페이스 누른 채 드래그)">화면 <kbd>H</kbd></button>
     <button id="multi" title="켜 두면 누르는 도트와 끌어 고른 도트가 계속 더해져요 (키보드 Shift와 같아요)">여러 개 선택</button>
@@ -118,6 +119,16 @@ button,label,input,select{touch-action:manipulation}
     </div>
     <input type="file" id="fImg" accept="image/*">
     <p class="note" id="srcNote">처음 화면의 꽃은 예시 그림이에요. 그림 파일을 불러오거나 화면에 끌어다 놓으세요.</p>
+  </section>
+  <section>
+    <h2>직접 그리기</h2>
+    <div class="seg" aria-label="그리기 도구"><button data-dt="pen">펜</button><button data-dt="erase">스케치 지우개</button></div>
+    <div class="row"><label for="bw">붓 굵기 (칸)</label><input type="range" id="bwR" min="0.3" max="8" step="0.1"><input type="number" id="bw" min="0.1" max="20" step="0.1"></div>
+    <label class="chk"><input type="checkbox" id="press" checked>펜슬 누르는 힘에 따라 굵기 바뀜</label>
+    <label class="chk"><input type="checkbox" id="penOnly">펜슬로만 그리기 (손가락은 화면 이동)</label>
+    <label class="chk"><input type="checkbox" id="skOn" checked>스케치 선 흐리게 보기</label>
+    <div class="btns"><button id="skRedo">스케치로 점 다시 찍기</button><button id="skClear">스케치 모두 지우기</button></div>
+    <p class="note">툴바의 "그리기"를 고르고 그리면, 선이 지나간 칸에 바로 점이 생겨요. 칸이 얼마나 채워져야 점이 되는지는 아래 "채움 비율"로 정해요. 그린 뒤에 가로 칸 수를 바꾸면 스케치를 따라 점이 다시 찍혀요.</p>
   </section>
   <section>
     <h2>변환</h2>
@@ -221,7 +232,7 @@ button,label,input,select{touch-action:manipulation}
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
 const MM={mm:1,cm:10,in:25.4};
-const S={cols:24,rows:36,thr:128,cov:35,inv:false,trim:true,useCol:false,half:false,ps:100,lock:true,
+const S={cols:24,rows:36,thr:128,cov:35,inv:false,trim:true,useCol:false,half:false,ps:100,bw:1,dt:'pen',press:true,penOnly:false,skOn:true,lock:true,
   unit:'mm',cellMM:3,marMM:5,cwMM:100,chMM:150,cellAuto:true,dpi:300,dot:90,dotC:'#101418',bgC:'#ffffff',bgOff:false,
   gOn:true,gC:'#c9ced4',maj:0,ulOn:false,ul:35,snap:true,xGrid:false};
 let dots=[];               // {x,y,c} centers in grid units
@@ -233,12 +244,13 @@ let undoS=[],redoS=[];
 let view={s:20,ox:0,oy:0};
 
 /* ---------- history ---------- */
-const snap=()=>JSON.stringify({c:S.cols,r:S.rows,d:dots.map(packDot)});
-const packDot=d=>(d.r&&d.r!=1)?[+d.x.toFixed(3),+d.y.toFixed(3),d.c,+d.r.toFixed(3)]:[+d.x.toFixed(3),+d.y.toFixed(3),d.c];
-function restore(j){const o=JSON.parse(j);S.cols=o.c;S.rows=o.r;dots=o.d.map(a=>({x:a[0],y:a[1],c:a[2],r:a[3]||1}));sel.clear();syncUI();draw();save()}
-function push(){undoS.push(snap());let t=0;for(let i=undoS.length-1;i>=0;i--){t+=undoS[i].length;if(t>4e7||undoS.length-i>60){undoS.splice(0,i+1);break}}redoS=[];btnState()}
-function undo(){if(!undoS.length)return;redoS.push(snap());restore(undoS.pop());btnState()}
-function redo(){if(!redoS.length)return;undoS.push(snap());restore(redoS.pop());btnState()}
+const snapJ=()=>JSON.stringify({c:S.cols,r:S.rows,d:dots.map(packDot)});
+const packDot=d=>d.k?[+d.x.toFixed(3),+d.y.toFixed(3),d.c,+(d.r||1).toFixed(3),1]:(d.r&&d.r!=1)?[+d.x.toFixed(3),+d.y.toFixed(3),d.c,+d.r.toFixed(3)]:[+d.x.toFixed(3),+d.y.toFixed(3),d.c];
+const snap=withSk=>({j:snapJ(),sk:withSk?skGet():undefined});
+function restore(j){const o=JSON.parse(j);S.cols=o.c;S.rows=o.r;dots=o.d.map(a=>({x:a[0],y:a[1],c:a[2],r:a[3]||1,k:a[4]?1:0}));cellMap=null;sel.clear();syncUI();draw();save()}
+function push(withSk){undoS.push(snap(withSk));let t=0;for(let i=undoS.length-1;i>=0;i--){t+=undoS[i].j.length+(undoS[i].sk?undoS[i].sk.data.length/2:0);if(t>4e7||undoS.length-i>60){undoS.splice(0,i+1);break}}redoS=[];btnState()}
+function undo(){if(!undoS.length)return;const e=undoS.pop();redoS.push(snap(e.sk!==undefined));restore(e.j);if(e.sk!==undefined){skPut(e.sk);draw()}btnState()}
+function redo(){if(!redoS.length)return;const e=redoS.pop();undoS.push(snap(e.sk!==undefined));restore(e.j);if(e.sk!==undefined){skPut(e.sk);draw()}btnState()}
 function btnState(){$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length}
 
 /* ---------- image analysis ---------- */
@@ -286,7 +298,7 @@ function convert(record=true){
     }
     if(n&&on/n*100>=S.cov)out.push({x:q+.5,y:r+.5,c:S.useCol?hex(R/on,G/on,B/on):S.dotC,r:S.half?Math.max(.2,Math.sqrt(on/n)):1});
   }
-  dots=out;sel.clear();syncUI();fit();draw();save();
+  dots=out;sel.clear();cellMap=null;if(skUsed){skFit();skApply(0,0,S.cols-1,S.rows-1);cellMap=null}syncUI();fit();draw();save();
 }
 const darken=h=>{const n=parseInt(h.slice(1),16);return hex((n>>16&255)*.55,(n>>8&255)*.55,(n&255)*.55)};
 const hex=(r,g,b)=>'#'+[r,g,b].map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
@@ -316,6 +328,7 @@ function render(g,o){
   if(o.screen){g.clearRect(0,0,cv.width,cv.height)}
   if(o.screen){const G=geo(),PX=ox-G.gx/G.c*s,PY=oy-G.gy/G.c*s,PW=S.cwMM/G.c*s,PH=S.chMM/G.c*s;g.fillStyle='rgba(0,0,0,.12)';g.fillRect(PX+3,PY+4,PW,PH);g.fillStyle=S.bgC;g.fillRect(PX,PY,PW,PH);g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=1;g.strokeRect(PX,PY,PW,PH)}
   else if(!S.bgOff){g.fillStyle=S.bgC;g.fillRect(0,0,o.fullW,o.fullH)}
+  if(o.screen&&S.skOn&&skUsed){g.globalAlpha=.22;g.imageSmoothingEnabled=true;g.drawImage(sk,0,0,sk.width,sk.height,ox,oy,W,H);g.globalAlpha=1}
   if(o.screen&&S.ulOn&&src&&crop){g.globalAlpha=S.ul/100;g.drawImage(src.img,crop.x,crop.y,crop.w,crop.h,ox,oy,W,H);g.globalAlpha=1}
   if((o.screen&&S.gOn)||(o.export&&S.xGrid)){
     const lw=o.export?Math.max(1,s/24):1;
@@ -341,6 +354,47 @@ function dotAt(x,y){const b=S.dot/200;let best=null,bd=Infinity;for(const d of d
 function inGrid(x,y){return x>=0&&y>=0&&x<S.cols&&y<S.rows}
 const cellC=v=>Math.floor(v)+.5;
 
+
+/* ---------- sketch (draw directly) ---------- */
+const sk=document.createElement('canvas'),skx=sk.getContext('2d',{willReadFrequently:true});let skK=16,skUsed=false,skC=0,skR=0;
+function skSize(){return Math.max(2,Math.min(16,Math.floor(Math.sqrt(2.5e6/(S.cols*S.rows)))))}
+function skFit(){ // keep the drawing when the grid changes: stretch it onto the new grid
+  const K=skSize(),w=S.cols*K,h=S.rows*K;if(sk.width==w&&sk.height==h)return;
+  let old=null;if(skUsed&&sk.width&&sk.height){old=document.createElement('canvas');old.width=sk.width;old.height=sk.height;old.getContext('2d').drawImage(sk,0,0)}
+  skC=S.cols;skR=S.rows;sk.width=w;sk.height=h;skK=K;if(old)skx.drawImage(old,0,0,w,h);
+}
+const skGet=()=>skUsed?skx.getImageData(0,0,sk.width,sk.height):null;
+function skPut(im){if(!im){skx.clearRect(0,0,sk.width,sk.height);skUsed=false;return}if(sk.width!=im.width||sk.height!=im.height){sk.width=im.width;sk.height=im.height;skK=im.width/S.cols;skC=S.cols;skR=S.rows}skx.putImageData(im,0,0);skUsed=true}
+let cellMap=null;
+function buildCellMap(){cellMap=new Map();for(const d of dots){const q=Math.floor(d.x),r=Math.floor(d.y);if(Math.abs(d.x-(q+.5))<.26&&Math.abs(d.y-(r+.5))<.26)cellMap.set(q+','+r,d)}}
+function skApply(x0,y0,x1,y1){ // grid-cell box; update dots from sketch coverage
+  if(!cellMap)buildCellMap();
+  x0=Math.max(0,Math.floor(x0));y0=Math.max(0,Math.floor(y0));x1=Math.min(S.cols-1,Math.floor(x1));y1=Math.min(S.rows-1,Math.floor(y1));if(x1<x0||y1<y0)return false;
+  const K=skK,data=skx.getImageData(x0*K,y0*K,(x1-x0+1)*K,(y1-y0+1)*K).data,W=(x1-x0+1)*K;let ch=false;
+  for(let r=y0;r<=y1;r++)for(let q=x0;q<=x1;q++){
+    let on=0;for(let y=0;y<K;y++){let i=((r-y0)*K+y)*W+(q-x0)*K;for(let x=0;x<K;x++,i++)if(data[i*4+3]>100)on++}
+    const cv2=on/(K*K),key=q+','+r,d=cellMap.get(key);
+    if(cv2*100>=S.cov){const rr=S.half?Math.max(.2,Math.sqrt(cv2)):1;
+      if(!d){const nd={x:q+.5,y:r+.5,c:brush,r:rr,k:1};dots.push(nd);cellMap.set(key,nd);ch=true}
+      else if(d.k&&S.half&&Math.abs(d.r-rr)>.01){d.r=rr;ch=true}}
+    else if(d&&d.k){if(S.half&&cv2>0.02){const rr=Math.max(.2,Math.sqrt(cv2));if(Math.abs(d.r-rr)>.01){d.r=rr;ch=true}}else{dots.splice(dots.indexOf(d),1);sel.delete(d);cellMap.delete(key);ch=true}}
+  }
+  return ch;
+}
+function skRedot(){ // rebuild every sketch-made dot from the drawing
+  dots=dots.filter(d=>!d.k);cellMap=null;if(skUsed)skApply(0,0,S.cols-1,S.rows-1);cellMap=null;
+}
+function skStroke(p,e,first){
+  const pr=(S.press&&e.pointerType=='pen'&&e.pressure>0)?Math.max(.15,e.pressure*1.6):1,w=Math.max(.6,S.bw*skK*pr);
+  const x=p.x*skK,y=p.y*skK;skx.globalCompositeOperation=S.dt=='erase'?'destination-out':'source-over';
+  skx.strokeStyle=skx.fillStyle='#000';skx.lineCap=skx.lineJoin='round';skx.lineWidth=w;
+  skx.beginPath();if(first||!op.lp){skx.arc(x,y,w/2,0,7);skx.fill()}else{skx.moveTo(op.lp.x,op.lp.y);skx.lineTo(x,y);skx.stroke()}
+  skx.globalCompositeOperation='source-over';skUsed=true;
+  const lx=op.lp?op.lp.x:x,ly=op.lp?op.lp.y:y,m=w/2+1;op.lp={x,y};
+  if(skApply((Math.min(lx,x)-m)/skK,(Math.min(ly,y)-m)/skK,(Math.max(lx,x)+m)/skK,(Math.max(ly,y)+m)/skK))op.changed=true;
+  op.changed=true;draw();
+}
+
 /* ---------- pointer interaction ---------- */
 let op=null,box=null,spaceDown=false,multi=false;const ptrs=new Map();let pinch=null;
 cv.addEventListener('pointerdown',e=>{
@@ -348,7 +402,8 @@ cv.addEventListener('pointerdown',e=>{
   if(ptrs.size==2){ if(op&&op.changed===false&&op.snap0){undoS.pop();btnState()} op=null;box=null;const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};draw();return}
   if(ptrs.size>2)return;
   const p=toGrid(e);
-  if(mode=='pan'||spaceDown||e.button==1){op={t:'pan',px:p.px,py:p.py};return}
+  if(mode=='pan'||spaceDown||e.button==1||(mode=='draw'&&S.penOnly&&e.pointerType=='touch')){op={t:'pan',px:p.px,py:p.py};return}
+  if(mode=='draw'){skFit();push(true);cellMap=null;op={t:'draw',changed:false,snap0:true,lp:null};skStroke(p,e,true);return}
   if(mode=='move'){
     const d=dotAt(p.x,p.y);
     if(d){
@@ -366,6 +421,7 @@ cv.addEventListener('pointermove',e=>{
   if(!op)return;const p=toGrid(e);
   if(op.t=='pan'){view.ox+=p.px-op.px;view.oy+=p.py-op.py;op.px=p.px;op.py=p.py;draw();return}
   if(op.t=='box'){box.x1=p.x;box.y1=p.y;draw();return}
+  if(op.t=='draw'){const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ce of (evs.length?evs:[e]))skStroke(toGrid(ce),ce,false);return}
   if(op.t=='move'){
     let dx=p.x-op.x0,dy=p.y-op.y0;
     const free=!S.snap||e.altKey;
@@ -383,8 +439,8 @@ function endPtr(e){
   if(!op){return}
   if(op.t=='box'){const x0=Math.min(box.x0,box.x1),x1=Math.max(box.x0,box.x1),y0=Math.min(box.y0,box.y1),y1=Math.max(box.y0,box.y1);for(const d of dots)if(d.x>=x0&&d.x<=x1&&d.y>=y0&&d.y<=y1)sel.add(d);box=null}
   if(op.snap0&&!op.changed){undoS.pop();btnState()}
-  if(op.changed)save();
-  op=null;draw();
+  if(op.changed){save();swatches()}
+  cellMap=null;op=null;draw();
 }
 cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
 function applyBrush(p){
@@ -413,7 +469,7 @@ addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&k=='a'){e.preventDefault();sel=new Set(dots);draw();return}
   if(k==' '){spaceDown=true;e.preventDefault();return}
   if(k=='['||k==']'){scaleSel(k==']'?1.15:1/1.15);return}
-  const m={v:'move',b:'add',e:'erase',p:'paint',s:'size',h:'pan'}[k];if(m&&!e.ctrlKey&&!e.metaKey){setMode(m);return}
+  const m={v:'move',b:'add',e:'erase',p:'paint',s:'size',d:'draw',h:'pan'}[k];if(m&&!e.ctrlKey&&!e.metaKey){setMode(m);return}
   if((k=='delete'||k=='backspace')&&sel.size){delSel();e.preventDefault();return}
   if(k=='escape'){sel.clear();draw();return}
   const ar={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,-1],arrowdown:[0,1]}[k];
@@ -422,7 +478,7 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{if(e.key==' ')spaceDown=false});
 
 /* ---------- UI wiring ---------- */
-function setMode(m){mode=m;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==m));cv.style.cursor={move:'default',add:'crosshair',erase:'cell',paint:'crosshair',size:'crosshair',pan:'grab'}[m]}
+function setMode(m){mode=m;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==m));cv.style.cursor={move:'default',add:'crosshair',erase:'cell',paint:'crosshair',size:'crosshair',draw:'crosshair',pan:'grab'}[m];if(m=='draw')skFit()}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
 $('undo').onclick=undo;$('redo').onclick=redo;
 $('zin').onclick=()=>{const r=stage.getBoundingClientRect();zoomAt(1.25,r.width/2,r.height/2)};
@@ -436,10 +492,10 @@ function pair(key,id,onChange){
   n.addEventListener('change',()=>set(n.value));
   if(r){r.addEventListener('input',()=>{n.value=r.value;if(!r.dataset.lazy)set(r.value)});r.addEventListener('change',()=>set(r.value))}
 }
-let convT=0;const reconv=()=>{clearTimeout(convT);convT=setTimeout(()=>{if(src)convert();else{resizeGrid()}},src?180:0)};
+let convT=0;const reconv=()=>{clearTimeout(convT);convT=setTimeout(()=>{if(src)convert();else if(skUsed){push(true);if(S.lock&&skC){S.rows=Math.max(1,Math.round(skR*S.cols/skC))}skFit();skRedot();syncUI();fit();draw();save()}else{resizeGrid()}},src||skUsed?180:0)};
 let pushedLive=false;
 pair('cols','cols',()=>{reconv();facts()});
-pair('rows','rows',()=>{if(src&&S.lock){S.lock=false;$('lock').checked=false}reconv();facts()});
+pair('rows','rows',()=>{if((src||skUsed)&&S.lock){S.lock=false;$('lock').checked=false}reconv();facts()});
 pair('thr','thr',reconv);pair('cov','cov',reconv);
 pair('dot','dot',()=>{draw();facts();save()});
 let psG=false;
@@ -454,7 +510,11 @@ pair('ul','ul',()=>{S.ulOn=true;$('ulOn').checked=true;draw();save()});
 ['colsR','rowsR','thrR','covR'].forEach(id=>$(id).dataset.lazy=1);
 function resizeGrid(){push();dots=dots.filter(d=>d.x<S.cols&&d.y<S.rows);syncUI();fit();draw();save()}
 const chk=(id,fn)=>$(id).addEventListener('change',()=>{S[id]=$(id).checked;fn()});
-chk('inv',reconv);chk('trim',reconv);chk('useCol',reconv);chk('half',reconv);chk('lock',()=>{if(S.lock)reconv()});
+chk('inv',reconv);chk('trim',reconv);chk('useCol',reconv);chk('half',reconv);chk('press',save);chk('penOnly',save);chk('skOn',draw);
+pair('bw','bw',save);
+document.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{S.dt=b.dataset.dt;setMode('draw');syncUI();save()});
+$('skClear').onclick=()=>{if(!skUsed)return;push(true);skPut(null);skRedot();draw();save();toast('스케치와 그 점들을 지웠어요. 되돌리기로 복구할 수 있어요')};
+$('skRedo').onclick=()=>{if(!skUsed){toast('아직 그린 스케치가 없어요');return}push(true);skFit();skRedot();draw();save();toast('스케치로 점을 다시 찍었어요')};chk('lock',()=>{if(S.lock)reconv()});
 chk('gOn',draw);chk('ulOn',draw);chk('snap',save);chk('bgOff',save);
 // physical size
 const u=()=>MM[S.unit];
@@ -579,7 +639,7 @@ $('multi').onclick=()=>{multi=!multi;$('multi').classList.toggle('on',multi);if(
 document.querySelectorAll('[data-xg]').forEach(b=>b.onclick=()=>{S.xGrid=b.dataset.xg=='1';syncUI();save()});
 $('snapSel').onclick=()=>{const t=sel.size?[...sel]:dots;push();for(const d of t){d.x=Math.min(S.cols-.5,Math.max(.5,cellC(d.x)));d.y=Math.min(S.rows-.5,Math.max(.5,cellC(d.y)))}draw();save();toast(sel.size?'선택한 도트를 칸에 맞췄어요':'모든 도트를 칸에 맞췄어요')};
 $('clear').onclick=()=>{if(!dots.length)return;push();dots=[];sel.clear();draw();save();toast('모두 지웠어요. 되돌리기로 복구할 수 있어요')};
-$('blank').onclick=()=>{push();src=null;crop=null;S.ulOn=false;dots=[];sel.clear();S.lock=false;syncUI();fit();setMode('add');draw();save();$('srcNote').textContent='빈 캔버스예요. 가로·세로 칸 수를 정하고 추가 모드로 찍어 보세요.'};
+$('blank').onclick=()=>{push(true);src=null;crop=null;S.ulOn=false;dots=[];sel.clear();S.lock=true;skPut(null);skFit();syncUI();fit();setMode('draw');draw();save();$('srcNote').textContent='빈 캔버스예요. 그리기 도구로 펜슬이나 손가락으로 그리면 바로 점이 찍혀요.'};
 
 function openFile(f){if(!f)return;if(!f.type.startsWith('image/')){toast('그림 파일만 열 수 있어요');return}
   const rd=new FileReader();rd.onload=()=>loadImage(rd.result,im=>{analyze(im);S.lock=true;S.ulOn=false;convert();$('srcNote').textContent=`불러온 그림: ${f.name}`.slice(0,80);toast('변환했어요. 기준과 칸 수로 다듬어 보세요')});rd.readAsDataURL(f)}
@@ -589,8 +649,9 @@ stage.addEventListener('dragleave',()=>stage.classList.remove('drag'));
 stage.addEventListener('drop',e=>{e.preventDefault();stage.classList.remove('drag');openFile(e.dataTransfer.files[0])});
 
 function syncUI(){
-  for(const k of ['cols','rows','thr','cov','dot','maj','ul','ps']){$(k).value=S[k];const r=$(k+'R');if(r)r.value=S[k]}
-  for(const k of ['inv','trim','useCol','half','lock','gOn','ulOn','snap','bgOff'])$(k).checked=S[k];
+  for(const k of ['cols','rows','thr','cov','dot','maj','ul','ps','bw']){$(k).value=S[k];const r=$(k+'R');if(r)r.value=S[k]}
+  for(const k of ['inv','trim','useCol','half','press','penOnly','skOn','lock','gOn','ulOn','snap','bgOff'])$(k).checked=S[k];
+  document.querySelectorAll('[data-dt]').forEach(b=>b.classList.toggle('on',b.dataset.dt==S.dt));
   document.querySelectorAll('[data-xg]').forEach(b=>b.classList.toggle('on',+b.dataset.xg==+S.xGrid));
   swatches();loadT();facts();btnState();
 }
@@ -646,7 +707,7 @@ $('modal').onclick=e=>{if(e.target.id=='modal')$('modal').classList.remove('show
 $('mCopy').onclick=async()=>{try{await navigator.clipboard.writeText(lastSvg||svgText());toast('SVG 코드를 복사했어요')}catch{toast('복사하지 못했어요')}};
 $('xPng').onclick=async()=>{const b=await pngBlob();if(!b)return;saveFile(stamp()+'.png',b,()=>{const im=new Image();im.src=URL.createObjectURL(b);showModal('PNG 미리보기','이 화면에서는 바로 저장이 안 돼요. 그림을 길게 누르거나 우클릭해서 저장하세요.',im)})};
 $('xSvg').onclick=()=>{lastSvg=svgText();saveFile(stamp()+'.svg',lastSvg,()=>{const im=new Image();im.src=URL.createObjectURL(new Blob([lastSvg],{type:'image/svg+xml'}));showModal('SVG 미리보기','이 화면에서는 바로 저장이 안 돼요. 아래 버튼으로 SVG 코드를 복사해 .svg 파일로 저장하세요.',im)})};
-function project(){return JSON.stringify({app:'dotti',v:1,S,dots:dots.map(packDot),cropN:crop&&src?{x:crop.x/src.W,y:crop.y/src.H,w:crop.w/src.W,h:crop.h/src.H}:null,img:src?src.url:null})}
+function project(){return JSON.stringify({app:'dotti',v:1,S,dots:dots.map(packDot),cropN:crop&&src?{x:crop.x/src.W,y:crop.y/src.H,w:crop.w/src.W,h:crop.h/src.H}:null,img:src?src.url:null,sketch:skUsed?sk.toDataURL('image/png'):null})}
 $('xJson').onclick=()=>{const t=project();saveFile(stamp()+'.json',t,()=>{const p=document.createElement('p');p.className='note';p.textContent='이 화면에서는 파일 저장이 안 돼요. 작업은 이 브라우저에 자동 저장되고 있어요.';showModal('작업 파일',' ',p)})};
 $('fJson').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const rd=new FileReader();rd.onload=()=>{try{push();load(JSON.parse(rd.result));toast('작업 파일을 열었어요')}catch{toast('작업 파일을 읽지 못했어요')}};rd.readAsText(f)};
 
@@ -654,7 +715,8 @@ $('fJson').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return
 let saveT=0;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('dotti-v1',project())}catch{try{const o=JSON.parse(project());o.img=null;localStorage.setItem('dotti-v1',JSON.stringify(o))}catch{}}},400)}
 function load(o){
   if(!o||o.app!='dotti')throw 0;
-  Object.assign(S,o.S||{});dots=(o.dots||[]).map(a=>({x:+a[0],y:+a[1],c:String(a[2]).match(/^#[0-9a-f]{6}$/i)?a[2]:'#101418',r:+a[3]>0?Math.min(4,+a[3]):1}));
+  Object.assign(S,o.S||{});dots=(o.dots||[]).map(a=>({x:+a[0],y:+a[1],c:String(a[2]).match(/^#[0-9a-f]{6}$/i)?a[2]:'#101418',r:+a[3]>0?Math.min(4,+a[3]):1,k:a[4]?1:0}));cellMap=null;skPut(null);
+  if(o.sketch&&/^data:image\/png/.test(o.sketch))loadImage(o.sketch,im=>{const K=skSize();sk.width=S.cols*K;sk.height=S.rows*K;skK=K;skC=S.cols;skR=S.rows;skx.drawImage(im,0,0,sk.width,sk.height);skUsed=true;draw()});
   brush=S.dotC;crop=null;sel.clear();src=null;const cn=o.cropN;
   const done=()=>{syncUI();fit();draw();save()};
   if(o.img&&/^data:image\//.test(o.img))loadImage(o.img,im=>{analyze(im);if(cn)crop={x:cn.x*src.W,y:cn.y*src.H,w:cn.w*src.W,h:cn.h*src.H};done()});
