@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <title>Dotti 원형 도트 변환기</title>
-<meta name="claude:search" content="손으로 그린 그림을 불러와 그리드 위의 원형 도트 작업으로 바꾸는 도구입니다. 그리드 칸 수, 원 크기, 색을 조절하고 도트를 직접 끌어 옮기거나 추가, 삭제할 수 있습니다. 캔버스 가로·세로 크기(mm, cm, inch)와 DPI를 정하고, 원형·사각형 컬러 팔레트와 RGB, CMYK 값으로 색을 고른 뒤 타투 도안용 PNG나 SVG로 내보냅니다. 십자수 도안이나 닷워크 도안 생성기와 비슷합니다.">
+<meta name="claude:search" content="손으로 그린 그림을 불러와 그리드 위의 원형 도트 작업으로 바꾸는 도구입니다. 그리드 칸 수, 점 크기(전체와 점 하나하나), 색을 조절하고 도트를 직접 끌어 옮기거나 추가, 삭제할 수 있습니다. 캔버스 가로·세로 크기(mm, cm, inch)와 DPI를 정하고, 원형·사각형 컬러 팔레트와 RGB, CMYK 값으로 색을 고른 뒤 타투 도안용 PNG나 SVG로 내보냅니다. 십자수 도안이나 닷워크 도안 생성기와 비슷합니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -96,6 +96,7 @@ button,label,input,select{touch-action:manipulation}
     <button data-mode="add" title="도트 추가 (B)">추가 <kbd>B</kbd></button>
     <button data-mode="erase" title="도트 지우기 (E)">지우기 <kbd>E</kbd></button>
     <button data-mode="paint" title="도트 색 칠하기 (P)">칠하기 <kbd>P</kbd></button>
+    <button data-mode="size" title="누르거나 문지른 점을 정한 크기로 (S)">점 크기 <kbd>S</kbd></button>
     <button data-mode="pan" title="화면 이동 (H, 스페이스 누른 채 드래그)">화면 <kbd>H</kbd></button>
     <button id="multi" title="켜 두면 누르는 도트와 끌어 고른 도트가 계속 더해져요 (키보드 Shift와 같아요)">여러 개 선택</button>
     <button id="tbDel" title="고른 도트 지우기 (Delete)">선택 삭제</button>
@@ -128,6 +129,7 @@ button,label,input,select{touch-action:manipulation}
     <label class="chk"><input type="checkbox" id="inv">밝은 부분을 도트로 (반전)</label>
     <label class="chk"><input type="checkbox" id="trim" checked>그림 둘레 여백 자르기</label>
     <label class="chk"><input type="checkbox" id="useCol">원본 그림 색 그대로 쓰기</label>
+    <label class="chk"><input type="checkbox" id="half">어두운 곳은 큰 점, 밝은 곳은 작은 점</label>
     <p class="note">칸 수나 기준을 바꾸면 다시 변환돼요. 손으로 고친 도트도 새로 바뀌지만 되돌리기로 돌아갈 수 있어요.</p>
   </section>
   <section>
@@ -145,7 +147,7 @@ button,label,input,select{touch-action:manipulation}
       <div><b id="fSize">-</b><span>전체 캔버스</span></div>
       <div><b id="fArt">-</b><span>도트 작품 영역</span></div>
       <div><b id="fPitch">-</b><span>칸 간격</span></div>
-      <div><b id="fDia">-</b><span>원 지름</span></div>
+      <div><b id="fDia">-</b><span>기본 점 지름</span></div>
       <div style="grid-column:1/-1"><b id="fPx">-</b><span>PNG 픽셀 크기</span></div>
     </div>
     <p class="note" id="warn"></p>
@@ -153,7 +155,9 @@ button,label,input,select{touch-action:manipulation}
   </section>
   <section>
     <h2>원과 색</h2>
-    <div class="row"><label for="dot">원 크기 %</label><input type="range" id="dotR" min="10" max="100"><input type="number" id="dot" min="10" max="100"></div>
+    <div class="row"><label for="dot">기본 점 크기 %</label><input type="range" id="dotR" min="10" max="200"><input type="number" id="dot" min="5" max="300"></div>
+    <div class="row two"><label for="dotMM">기본 점 지름 mm</label><input type="number" id="dotMM" step="any" min="0.01"></div>
+    <p class="note">칸 크기에 대한 비율이에요. 100%면 옆 점과 딱 붙고, 100%보다 크면 겹쳐요. 점 하나하나의 크기는 아래 "점 하나하나 크기"에서 바꿔요.</p>
     <div class="seg" role="tablist" aria-label="색을 바꿀 대상"><button data-tg="dot">도트</button><button data-tg="bg">배경</button><button data-tg="grid">그리드</button></div>
     <div class="seg sm" aria-label="팔레트 모양"><button data-pv="wheel">원형</button><button data-pv="square">사각형</button></div>
     <div id="pkWrap"><canvas id="pk" width="260" height="260" aria-label="색 고르기"></canvas><canvas id="hb" width="260" height="26" aria-label="색상 고르기"></canvas></div>
@@ -177,6 +181,12 @@ button,label,input,select{touch-action:manipulation}
     <p class="note">그리드 색은 위 색 패널에서 "그리드"를 눌러 바꿔요.</p>
     <label class="chk"><input type="checkbox" id="ulOn">원본 그림 겹쳐 보기</label>
     <div class="row"><label for="ul">원본 투명도</label><input type="range" id="ulR" min="5" max="100"><input type="number" id="ul" min="5" max="100"></div>
+  </section>
+  <section>
+    <h2>점 하나하나 크기</h2>
+    <div class="row"><label for="ps">고른 점 크기 %</label><input type="range" id="psR" min="10" max="300"><input type="number" id="ps" min="10" max="400"></div>
+    <div class="btns"><button id="psDown">작게 −</button><button id="psUp">크게 +</button><button id="psReset">원래 크기로</button></div>
+    <p class="note">이동 모드에서 점을 고르고 슬라이더나 버튼으로 키우고 줄여요. 툴바의 "점 크기" 도구로 점을 누르거나 문지르면 슬라이더에 정한 크기가 바로 찍혀요.</p>
   </section>
   <section>
     <h2>편집</h2>
@@ -211,7 +221,7 @@ button,label,input,select{touch-action:manipulation}
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
 const MM={mm:1,cm:10,in:25.4};
-const S={cols:24,rows:36,thr:128,cov:35,inv:false,trim:true,useCol:false,lock:true,
+const S={cols:24,rows:36,thr:128,cov:35,inv:false,trim:true,useCol:false,half:false,ps:100,lock:true,
   unit:'mm',cellMM:3,marMM:5,cwMM:100,chMM:150,cellAuto:true,dpi:300,dot:90,dotC:'#101418',bgC:'#ffffff',bgOff:false,
   gOn:true,gC:'#c9ced4',maj:0,ulOn:false,ul:35,snap:true,xGrid:false};
 let dots=[];               // {x,y,c} centers in grid units
@@ -223,8 +233,9 @@ let undoS=[],redoS=[];
 let view={s:20,ox:0,oy:0};
 
 /* ---------- history ---------- */
-const snap=()=>JSON.stringify({c:S.cols,r:S.rows,d:dots.map(d=>[+d.x.toFixed(3),+d.y.toFixed(3),d.c])});
-function restore(j){const o=JSON.parse(j);S.cols=o.c;S.rows=o.r;dots=o.d.map(a=>({x:a[0],y:a[1],c:a[2]}));sel.clear();syncUI();draw();save()}
+const snap=()=>JSON.stringify({c:S.cols,r:S.rows,d:dots.map(packDot)});
+const packDot=d=>(d.r&&d.r!=1)?[+d.x.toFixed(3),+d.y.toFixed(3),d.c,+d.r.toFixed(3)]:[+d.x.toFixed(3),+d.y.toFixed(3),d.c];
+function restore(j){const o=JSON.parse(j);S.cols=o.c;S.rows=o.r;dots=o.d.map(a=>({x:a[0],y:a[1],c:a[2],r:a[3]||1}));sel.clear();syncUI();draw();save()}
 function push(){undoS.push(snap());let t=0;for(let i=undoS.length-1;i>=0;i--){t+=undoS[i].length;if(t>4e7||undoS.length-i>60){undoS.splice(0,i+1);break}}redoS=[];btnState()}
 function undo(){if(!undoS.length)return;redoS.push(snap());restore(undoS.pop());btnState()}
 function redo(){if(!redoS.length)return;undoS.push(snap());restore(redoS.pop());btnState()}
@@ -273,7 +284,7 @@ function convert(record=true){
       n++;if(x<0||y<0||x>=W||y>=H)continue;const i=y*W+x;
       if(isOn(lum[i])){on++;R+=data[i*4];G+=data[i*4+1];B+=data[i*4+2]}
     }
-    if(n&&on/n*100>=S.cov)out.push({x:q+.5,y:r+.5,c:S.useCol?hex(R/on,G/on,B/on):S.dotC});
+    if(n&&on/n*100>=S.cov)out.push({x:q+.5,y:r+.5,c:S.useCol?hex(R/on,G/on,B/on):S.dotC,r:S.half?Math.max(.2,Math.sqrt(on/n)):1});
   }
   dots=out;sel.clear();syncUI();fit();draw();save();
 }
@@ -314,11 +325,11 @@ function render(g,o){
     if(S.maj>0&&(s*S.maj>=4||o.export)){g.strokeStyle=darken(S.gC);lines(S.maj,lw*2)}
     g.strokeStyle=S.gC;g.lineWidth=lw;g.strokeRect(ox,oy,W,H);
   }
-  const r=S.dot/200*s,by={};
+  const r0=S.dot/200*s,by={};
   for(const d of dots)(by[d.c]||(by[d.c]=[])).push(d);
-  for(const c in by){g.fillStyle=c;g.beginPath();for(const d of by[c]){const x=ox+d.x*s,y=oy+d.y*s;g.moveTo(x+r,y);g.arc(x,y,r,0,Math.PI*2)}g.fill()}
+  for(const c in by){g.fillStyle=c;g.beginPath();for(const d of by[c]){const x=ox+d.x*s,y=oy+d.y*s,r=r0*(d.r||1);g.moveTo(x+r,y);g.arc(x,y,r,0,Math.PI*2)}g.fill()}
   if(o.screen){
-    if(sel.size){g.strokeStyle='#ffb800';g.lineWidth=2.5;g.beginPath();for(const d of sel){const x=ox+d.x*s,y=oy+d.y*s,rr=Math.max(r,3)+3;g.moveTo(x+rr,y);g.arc(x,y,rr,0,Math.PI*2)}g.stroke()}
+    if(sel.size){g.strokeStyle='#ffb800';g.lineWidth=2.5;g.beginPath();for(const d of sel){const x=ox+d.x*s,y=oy+d.y*s,rr=Math.max(r0*(d.r||1),3)+3;g.moveTo(x+rr,y);g.arc(x,y,rr,0,Math.PI*2)}g.stroke()}
     if(box){g.fillStyle='rgba(255,216,74,.18)';g.strokeStyle='#e0a800';g.lineWidth=1;const x=ox+Math.min(box.x0,box.x1)*s,y=oy+Math.min(box.y0,box.y1)*s,w=Math.abs(box.x1-box.x0)*s,h=Math.abs(box.y1-box.y0)*s;g.fillRect(x,y,w,h);g.strokeRect(x,y,w,h)}
     $('hud').textContent=`${S.cols}×${S.rows}칸 · 도트 ${dots.length}개${sel.size?` · 선택 ${sel.size}`:''} · ${Math.round(view.s)}px/칸`;
   }
@@ -326,7 +337,7 @@ function render(g,o){
 
 /* ---------- hit testing ---------- */
 function toGrid(e){const r=cv.getBoundingClientRect();return{px:e.clientX-r.left,py:e.clientY-r.top,x:(e.clientX-r.left-view.ox)/view.s,y:(e.clientY-r.top-view.oy)/view.s}}
-function dotAt(x,y){const lim=Math.max(S.dot/200,.35);let best=null,bd=lim*lim;for(const d of dots){const dx=d.x-x,dy=d.y-y,q=dx*dx+dy*dy;if(q<=bd){bd=q;best=d}}return best}
+function dotAt(x,y){const b=S.dot/200;let best=null,bd=Infinity;for(const d of dots){const dx=d.x-x,dy=d.y-y,q=dx*dx+dy*dy,l=Math.max(b*(d.r||1),.35);if(q<=l*l&&q<bd){bd=q;best=d}}return best}
 function inGrid(x,y){return x>=0&&y>=0&&x<S.cols&&y<S.rows}
 const cellC=v=>Math.floor(v)+.5;
 
@@ -380,9 +391,11 @@ function applyBrush(p){
   if(op.t=='add'){
     if(!inGrid(p.x,p.y))return;const x=cellC(p.x),y=cellC(p.y);
     if(dots.some(d=>Math.abs(d.x-x)<.5&&Math.abs(d.y-y)<.5))return;
-    dots.push({x,y,c:brush});op.changed=true;
+    dots.push({x,y,c:brush,r:1});op.changed=true;
   }else if(op.t=='erase'){
     const d=dotAt(p.x,p.y);if(!d)return;dots.splice(dots.indexOf(d),1);sel.delete(d);op.changed=true;
+  }else if(op.t=='size'){
+    const d=dotAt(p.x,p.y),v=S.ps/100;if(!d||d.r==v)return;d.r=v;op.changed=true;
   }else if(op.t=='paint'){
     const d=dotAt(p.x,p.y);if(!d||d.c==brush)return;d.c=brush;op.changed=true;swatches();
   }
@@ -399,7 +412,8 @@ addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&k=='y'){e.preventDefault();redo();return}
   if((e.ctrlKey||e.metaKey)&&k=='a'){e.preventDefault();sel=new Set(dots);draw();return}
   if(k==' '){spaceDown=true;e.preventDefault();return}
-  const m={v:'move',b:'add',e:'erase',p:'paint',h:'pan'}[k];if(m&&!e.ctrlKey&&!e.metaKey){setMode(m);return}
+  if(k=='['||k==']'){scaleSel(k==']'?1.15:1/1.15);return}
+  const m={v:'move',b:'add',e:'erase',p:'paint',s:'size',h:'pan'}[k];if(m&&!e.ctrlKey&&!e.metaKey){setMode(m);return}
   if((k=='delete'||k=='backspace')&&sel.size){delSel();e.preventDefault();return}
   if(k=='escape'){sel.clear();draw();return}
   const ar={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,-1],arrowdown:[0,1]}[k];
@@ -408,7 +422,7 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{if(e.key==' ')spaceDown=false});
 
 /* ---------- UI wiring ---------- */
-function setMode(m){mode=m;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==m));cv.style.cursor={move:'default',add:'crosshair',erase:'cell',paint:'crosshair',pan:'grab'}[m]}
+function setMode(m){mode=m;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==m));cv.style.cursor={move:'default',add:'crosshair',erase:'cell',paint:'crosshair',size:'crosshair',pan:'grab'}[m]}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
 $('undo').onclick=undo;$('redo').onclick=redo;
 $('zin').onclick=()=>{const r=stage.getBoundingClientRect();zoomAt(1.25,r.width/2,r.height/2)};
@@ -428,12 +442,19 @@ pair('cols','cols',()=>{reconv();facts()});
 pair('rows','rows',()=>{if(src&&S.lock){S.lock=false;$('lock').checked=false}reconv();facts()});
 pair('thr','thr',reconv);pair('cov','cov',reconv);
 pair('dot','dot',()=>{draw();facts();save()});
+let psG=false;
+pair('ps','ps',()=>{if(sel.size){if(!psG){push();psG=true}for(const d of sel)d.r=S.ps/100;draw()}save()});
+$('psR').addEventListener('change',()=>psG=false);$('ps').addEventListener('change',()=>psG=false);
+function scaleSel(f){if(!sel.size){toast('이동 모드에서 먼저 점을 골라 주세요');return}push();for(const d of sel)d.r=Math.max(.1,Math.min(4,(d.r||1)*f));const v=Math.round([...sel][0].r*100);S.ps=v;$('ps').value=$('psR').value=v;draw();save()}
+$('psUp').onclick=()=>scaleSel(1.15);$('psDown').onclick=()=>scaleSel(1/1.15);
+$('psReset').onclick=()=>{if(!sel.size){toast('이동 모드에서 먼저 점을 골라 주세요');return}push();for(const d of sel)d.r=1;draw();save()};
+$('dotMM').addEventListener('change',()=>{const v=+$('dotMM').value;if(v>0){S.dot=Math.round(Math.max(5,Math.min(300,v/geo().c*100))*10)/10;syncUI();draw();save()}});
 pair('maj','maj',()=>{draw();save()});
 pair('ul','ul',()=>{S.ulOn=true;$('ulOn').checked=true;draw();save()});
 ['colsR','rowsR','thrR','covR'].forEach(id=>$(id).dataset.lazy=1);
 function resizeGrid(){push();dots=dots.filter(d=>d.x<S.cols&&d.y<S.rows);syncUI();fit();draw();save()}
 const chk=(id,fn)=>$(id).addEventListener('change',()=>{S[id]=$(id).checked;fn()});
-chk('inv',reconv);chk('trim',reconv);chk('useCol',reconv);chk('lock',()=>{if(S.lock)reconv()});
+chk('inv',reconv);chk('trim',reconv);chk('useCol',reconv);chk('half',reconv);chk('lock',()=>{if(S.lock)reconv()});
 chk('gOn',draw);chk('ulOn',draw);chk('snap',save);chk('bgOff',save);
 // physical size
 const u=()=>MM[S.unit];
@@ -459,7 +480,7 @@ function facts(){
   $('fArt').textContent=`${fmt(S.cols*G.c/u())}×${fmt(S.rows*G.c/u())} ${un}`;
   $('fPx').textContent=`${o.wpx}×${o.hpx} px`;
   $('fPitch').textContent=`${+G.c.toFixed(2)} mm`;
-  $('fDia').textContent=`${+(G.c*S.dot/100).toFixed(2)} mm`;
+  $('fDia').textContent=`${+(G.c*S.dot/100).toFixed(2)} mm`;if(document.activeElement!=$('dotMM'))$('dotMM').value=+(G.c*S.dot/100).toFixed(3);
   $('warn').textContent=(G.gx<-1e-6||G.gy<-1e-6)?'작품이 캔버스보다 커서 가장자리가 잘려요. 캔버스를 키우거나 칸 크기를 줄여 주세요.':'';
 }
 
@@ -568,8 +589,8 @@ stage.addEventListener('dragleave',()=>stage.classList.remove('drag'));
 stage.addEventListener('drop',e=>{e.preventDefault();stage.classList.remove('drag');openFile(e.dataTransfer.files[0])});
 
 function syncUI(){
-  for(const k of ['cols','rows','thr','cov','dot','maj','ul']){$(k).value=S[k];const r=$(k+'R');if(r)r.value=S[k]}
-  for(const k of ['inv','trim','useCol','lock','gOn','ulOn','snap','bgOff'])$(k).checked=S[k];
+  for(const k of ['cols','rows','thr','cov','dot','maj','ul','ps']){$(k).value=S[k];const r=$(k+'R');if(r)r.value=S[k]}
+  for(const k of ['inv','trim','useCol','half','lock','gOn','ulOn','snap','bgOff'])$(k).checked=S[k];
   document.querySelectorAll('[data-xg]').forEach(b=>b.classList.toggle('on',+b.dataset.xg==+S.xGrid));
   swatches();loadT();facts();btnState();
 }
@@ -582,7 +603,7 @@ function svgText(){
   if(!S.bgOff)s+=`<rect width="100%" height="100%" fill="${S.bgC}"/>`;
   if(S.xGrid){const lw=f(Math.max(.05,c/24));s+=`<g stroke="${S.gC}" stroke-width="${lw}" fill="none">`;for(let i=0;i<=S.cols;i++)s+=`<line x1="${f(mx+i*c)}" y1="${f(my)}" x2="${f(mx+i*c)}" y2="${f(my+S.rows*c)}"/>`;for(let j=0;j<=S.rows;j++)s+=`<line x1="${f(mx)}" y1="${f(my+j*c)}" x2="${f(mx+S.cols*c)}" y2="${f(my+j*c)}"/>`;s+='</g>';if(S.maj>0){s+=`<g stroke="${darken(S.gC)}" stroke-width="${f(lw*2)}" fill="none">`;for(let i=0;i<=S.cols;i+=S.maj)s+=`<line x1="${f(mx+i*c)}" y1="${f(my)}" x2="${f(mx+i*c)}" y2="${f(my+S.rows*c)}"/>`;for(let j=0;j<=S.rows;j+=S.maj)s+=`<line x1="${f(mx)}" y1="${f(my+j*c)}" x2="${f(mx+S.cols*c)}" y2="${f(my+j*c)}"/>`;s+='</g>'}}
   const by={};for(const d of dots)(by[d.c]||(by[d.c]=[])).push(d);
-  for(const col in by){s+=`<g fill="${col}">`;for(const d of by[col])s+=`<circle cx="${f(mx+d.x*c)}" cy="${f(my+d.y*c)}" r="${f(r)}"/>`;s+='</g>'}
+  for(const col in by){s+=`<g fill="${col}">`;for(const d of by[col])s+=`<circle cx="${f(mx+d.x*c)}" cy="${f(my+d.y*c)}" r="${f(r*(d.r||1))}"/>`;s+='</g>'}
   return s+'</svg>';
 }
 function pngBlob(){
@@ -625,7 +646,7 @@ $('modal').onclick=e=>{if(e.target.id=='modal')$('modal').classList.remove('show
 $('mCopy').onclick=async()=>{try{await navigator.clipboard.writeText(lastSvg||svgText());toast('SVG 코드를 복사했어요')}catch{toast('복사하지 못했어요')}};
 $('xPng').onclick=async()=>{const b=await pngBlob();if(!b)return;saveFile(stamp()+'.png',b,()=>{const im=new Image();im.src=URL.createObjectURL(b);showModal('PNG 미리보기','이 화면에서는 바로 저장이 안 돼요. 그림을 길게 누르거나 우클릭해서 저장하세요.',im)})};
 $('xSvg').onclick=()=>{lastSvg=svgText();saveFile(stamp()+'.svg',lastSvg,()=>{const im=new Image();im.src=URL.createObjectURL(new Blob([lastSvg],{type:'image/svg+xml'}));showModal('SVG 미리보기','이 화면에서는 바로 저장이 안 돼요. 아래 버튼으로 SVG 코드를 복사해 .svg 파일로 저장하세요.',im)})};
-function project(){return JSON.stringify({app:'dotti',v:1,S,dots:dots.map(d=>[+d.x.toFixed(3),+d.y.toFixed(3),d.c]),cropN:crop&&src?{x:crop.x/src.W,y:crop.y/src.H,w:crop.w/src.W,h:crop.h/src.H}:null,img:src?src.url:null})}
+function project(){return JSON.stringify({app:'dotti',v:1,S,dots:dots.map(packDot),cropN:crop&&src?{x:crop.x/src.W,y:crop.y/src.H,w:crop.w/src.W,h:crop.h/src.H}:null,img:src?src.url:null})}
 $('xJson').onclick=()=>{const t=project();saveFile(stamp()+'.json',t,()=>{const p=document.createElement('p');p.className='note';p.textContent='이 화면에서는 파일 저장이 안 돼요. 작업은 이 브라우저에 자동 저장되고 있어요.';showModal('작업 파일',' ',p)})};
 $('fJson').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const rd=new FileReader();rd.onload=()=>{try{push();load(JSON.parse(rd.result));toast('작업 파일을 열었어요')}catch{toast('작업 파일을 읽지 못했어요')}};rd.readAsText(f)};
 
@@ -633,7 +654,7 @@ $('fJson').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return
 let saveT=0;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('dotti-v1',project())}catch{try{const o=JSON.parse(project());o.img=null;localStorage.setItem('dotti-v1',JSON.stringify(o))}catch{}}},400)}
 function load(o){
   if(!o||o.app!='dotti')throw 0;
-  Object.assign(S,o.S||{});dots=(o.dots||[]).map(a=>({x:+a[0],y:+a[1],c:String(a[2]).match(/^#[0-9a-f]{6}$/i)?a[2]:'#101418'}));
+  Object.assign(S,o.S||{});dots=(o.dots||[]).map(a=>({x:+a[0],y:+a[1],c:String(a[2]).match(/^#[0-9a-f]{6}$/i)?a[2]:'#101418',r:+a[3]>0?Math.min(4,+a[3]):1}));
   brush=S.dotC;crop=null;sel.clear();src=null;const cn=o.cropN;
   const done=()=>{syncUI();fit();draw();save()};
   if(o.img&&/^data:image\//.test(o.img))loadImage(o.img,im=>{analyze(im);if(cn)crop={x:cn.x*src.W,y:cn.y*src.H,w:cn.w*src.W,h:cn.h*src.H};done()});
