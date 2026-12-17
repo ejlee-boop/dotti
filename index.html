@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <title>Dotti 원형 도트 변환기</title>
-<meta name="claude:search" content="손으로 그린 그림을 불러와 그리드 위의 원형 도트 작업으로 바꾸는 도구입니다. 그리드 칸 수, 점 크기(전체와 점 하나하나), 색을 조절하고 도트를 직접 끌어 옮기거나 추가, 삭제하고, 펜슬로 직접 그리면 바로 점으로 바뀝니다. 캔버스 가로·세로 크기(mm, cm, inch)와 DPI를 정하고, 원형·사각형 컬러 팔레트와 RGB, CMYK 값으로 색을 고른 뒤 타투 도안용 PNG나 SVG로 내보냅니다. 십자수 도안이나 닷워크 도안 생성기와 비슷합니다.">
+<meta name="claude:search" content="손으로 그린 그림을 불러와 그리드 위의 원형 도트 작업으로 바꾸는 도구입니다. 그리드 칸 수, 점 크기(전체와 점 하나하나), 색을 조절하고, 레이어와 탭으로 여러 작업을 나눠 하며 도트를 직접 끌어 옮기거나 추가, 삭제하고, 펜슬로 직접 그리면 바로 점으로 바뀝니다. 캔버스 가로·세로 크기(mm, cm, inch)와 DPI를 정하고, 원형·사각형 컬러 팔레트와 RGB, CMYK 값으로 색을 고른 뒤 타투 도안용 PNG나 SVG로 내보냅니다. 십자수 도안이나 닷워크 도안 생성기와 비슷합니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -75,6 +75,25 @@ input[type=color]{width:100%;height:36px;border:1px solid var(--line);border-rad
 #modal.show{display:flex}
 #modal>div{background:var(--bg);border-radius:12px;padding:16px;max-width:min(720px,100%);max-height:90vh;overflow:auto}
 #modal img{max-width:100%;display:block;margin:10px 0;border:1px solid var(--line);background:#fff}
+.tabs{display:flex;gap:4px;align-items:flex-end;padding:6px 12px 0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tab{display:flex;align-items:center;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;background:var(--panel);flex:none}
+.tab.on{background:var(--bg);box-shadow:inset 0 3px 0 var(--acc)}
+.tab button{border:0;background:none;border-radius:0;min-height:40px}
+.tab .tn{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px 0 12px;display:block;line-height:40px}
+.tab.on .tn{font-weight:700}
+.tab .tx{padding:0 12px;color:var(--mut);font-size:18px}
+.tadd{flex:none;min-height:34px;margin-bottom:4px;border-style:dashed}
+.tin{font:inherit;font-size:16px;width:150px;margin:2px 6px;border:1px solid var(--acc);border-radius:6px;padding:4px 6px;background:var(--bg);color:var(--ink)}
+#lys{display:grid;gap:4px;margin-bottom:6px}
+.ly{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px}
+.ly .eye{min-width:54px;font-size:13px}
+.ly .eye.off{color:var(--mut);border-style:dashed}
+.ly .nm{justify-content:space-between;text-align:left}
+.ly .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ly .nm small{color:var(--mut);font-size:12px;flex:none}
+.ly.on .nm{background:var(--acc);color:var(--accInk);border-color:var(--acc);font-weight:700}
+.ly.on .nm small{color:var(--accInk)}
+#lyName{font:inherit;font-size:16px;width:100%;min-height:36px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:2px 8px}
 input[type=file]{display:none}
 html,body{overscroll-behavior:none}
 header{padding-top:calc(14px + env(safe-area-inset-top));padding-left:calc(20px + env(safe-area-inset-left));padding-right:calc(20px + env(safe-area-inset-right))}
@@ -91,6 +110,7 @@ button,label,input,select{touch-action:manipulation}
 <header><h1>Dotti</h1><p>그림을 원형 도트로 바꾸고, 도트 하나하나 직접 다듬어요.</p></header>
 <main>
 <div id="work">
+  <div class="tabs" id="tabs" role="tablist" aria-label="캔버스 탭"></div>
   <div class="bar" role="toolbar" aria-label="편집 도구">
     <button data-mode="move" title="이동·선택 (V)">이동 <kbd>V</kbd></button>
     <button data-mode="add" title="도트 추가 (B)">추가 <kbd>B</kbd></button>
@@ -115,10 +135,18 @@ button,label,input,select{touch-action:manipulation}
     <h2>그림</h2>
     <div class="btns">
       <label class="btn pri" style="background:var(--ink);color:var(--bg);font-weight:700" for="fImg">그림 불러오기</label>
-      <button id="blank">빈 캔버스</button>
+      <button id="newTab">새 탭 (빈 캔버스)</button>
     </div>
     <input type="file" id="fImg" accept="image/*">
-    <p class="note" id="srcNote">처음 화면의 꽃은 예시 그림이에요. 그림 파일을 불러오거나 화면에 끌어다 놓으세요.</p>
+    <p class="note" id="srcNote">처음 화면의 꽃은 예시 그림이에요. 그림을 불러오면 새 레이어로 들어가요.</p>
+  </section>
+  <section>
+    <h2>레이어</h2>
+    <div id="lys"></div>
+    <div class="btns"><button id="lyAdd">새 레이어</button><button id="lyDup">복제</button><button id="lyUp">위로</button><button id="lyDown">아래로</button><button id="lyMerge">아래와 합치기</button><button id="lyDel">삭제</button></div>
+    <div class="row two"><label for="lyName">이름</label><input id="lyName" maxlength="40" spellcheck="false"></div>
+    <div class="row"><label for="lyOp">투명도 %</label><input type="range" id="lyOpR" min="0" max="100"><input type="number" id="lyOp" min="0" max="100"></div>
+    <p class="note">노란색 레이어가 지금 작업 중인 레이어예요. 찍기, 그리기, 지우기, 변환 설정은 이 레이어에만 적용돼요. "보임"을 누르면 숨길 수 있어요.</p>
   </section>
   <section>
     <h2>직접 그리기</h2>
@@ -132,16 +160,17 @@ button,label,input,select{touch-action:manipulation}
   </section>
   <section>
     <h2>변환</h2>
-    <div class="row"><label for="cols">가로 칸 수</label><input type="range" id="colsR" min="4" max="500"><input type="number" id="cols" min="4" max="500"></div>
-    <div class="row"><label for="rows">세로 칸 수</label><input type="range" id="rowsR" min="4" max="500"><input type="number" id="rows" min="4" max="500"></div>
-    <label class="chk"><input type="checkbox" id="lock" checked>그림 비율에 맞춰 세로 칸 자동</label>
+    <div class="row"><label for="cols">가로 칸 수</label><input type="range" id="colsR" min="4" max="500"><input type="number" id="cols" min="1" max="500"></div>
+    <div class="row"><label for="rows">세로 칸 수</label><input type="range" id="rowsR" min="4" max="1000"><input type="number" id="rows" min="1" max="1000"></div>
+    <label class="chk"><input type="checkbox" id="lock" checked>캔버스에 맞춰 세로 칸 자동</label>
     <div class="row"><label for="thr">밝기 기준</label><input type="range" id="thrR" min="1" max="254"><input type="number" id="thr" min="1" max="254"></div>
     <div class="row"><label for="cov">채움 비율 %</label><input type="range" id="covR" min="5" max="95"><input type="number" id="cov" min="5" max="95"></div>
+    <div class="row"><label for="sc">그림 크기 %</label><input type="range" id="scR" min="10" max="100"><input type="number" id="sc" min="5" max="100"></div>
     <label class="chk"><input type="checkbox" id="inv">밝은 부분을 도트로 (반전)</label>
     <label class="chk"><input type="checkbox" id="trim" checked>그림 둘레 여백 자르기</label>
     <label class="chk"><input type="checkbox" id="useCol">원본 그림 색 그대로 쓰기</label>
     <label class="chk"><input type="checkbox" id="half">어두운 곳은 큰 점, 밝은 곳은 작은 점</label>
-    <p class="note">칸 수나 기준을 바꾸면 다시 변환돼요. 손으로 고친 도트도 새로 바뀌지만 되돌리기로 돌아갈 수 있어요.</p>
+    <p class="note">그리드는 캔버스 전체에 깔리고, 그림은 그 안에 맞춰 들어가요. 그림 크기 %로 캔버스 안에서 작게 줄일 수 있어요. 변환 설정은 지금 레이어에만 적용되고, 바꾸면 그 레이어를 다시 변환해요 (되돌리기 가능).</p>
   </section>
   <section>
     <h2>캔버스 크기와 해상도</h2>
@@ -149,20 +178,19 @@ button,label,input,select{touch-action:manipulation}
     <div class="row two"><label for="unit">단위</label><select id="unit"><option value="mm">mm</option><option value="cm">cm</option><option value="in">inch</option></select></div>
     <div class="row two"><label for="cw">캔버스 가로</label><input type="number" id="cw" step="any" min="0.1"></div>
     <div class="row two"><label for="ch">캔버스 세로</label><input type="number" id="ch" step="any" min="0.1"></div>
-    <div class="btns"><button id="swap">가로·세로 바꾸기</button><button id="fitArt">캔버스를 작품에 딱 맞추기</button></div>
+    <div class="btns"><button id="swap">가로·세로 바꾸기</button></div>
     <div class="row two"><label for="mar">여백</label><input type="number" id="mar" step="any" min="0"></div>
-    <label class="chk"><input type="checkbox" id="cellAuto" checked>칸 크기를 캔버스에 맞춰 자동</label>
     <div class="row two"><label for="cellSz">칸 크기</label><input type="number" id="cellSz" step="any" min="0.01"></div>
     <div class="row two"><label for="dpi">해상도 DPI</label><select id="dpi"><option>72</option><option>150</option><option>300</option><option>600</option><option>1200</option></select></div>
     <div class="facts">
       <div><b id="fSize">-</b><span>전체 캔버스</span></div>
-      <div><b id="fArt">-</b><span>도트 작품 영역</span></div>
+      <div><b id="fArt">-</b><span>그리드 영역</span></div>
       <div><b id="fPitch">-</b><span>칸 간격</span></div>
       <div><b id="fDia">-</b><span>기본 점 지름</span></div>
       <div style="grid-column:1/-1"><b id="fPx">-</b><span>PNG 픽셀 크기</span></div>
     </div>
     <p class="note" id="warn"></p>
-    <p class="note">작품은 캔버스 가운데에 놓여요. 칸 크기 자동을 끄면 칸 크기를 직접 정할 수 있어요. PNG에는 DPI 정보가 들어가서 인쇄 시 실제 크기로 나와요.</p>
+    <p class="note">그리드는 여백 안쪽 캔버스 전체를 채워요. 칸 크기를 직접 넣으면 가로·세로 칸 수가 캔버스에 맞춰 계산돼요. PNG에는 DPI 정보가 들어가서 인쇄 시 실제 크기로 나와요.</p>
   </section>
   <section>
     <h2>원과 색</h2>
@@ -188,6 +216,7 @@ button,label,input,select{touch-action:manipulation}
   <section>
     <h2>그리드</h2>
     <label class="chk"><input type="checkbox" id="gOn" checked>그리드 보기</label>
+    <label class="chk"><input type="checkbox" id="ruler" checked>눈금자 보기 (캔버스 위·왼쪽, 단위는 캔버스 단위)</label>
     <div class="row"><label for="maj">굵은 선 간격</label><input type="range" id="majR" min="0" max="20"><input type="number" id="maj" min="0" max="50"></div>
     <div class="row"><label for="majA">굵은 선 진하기 %</label><input type="range" id="majAR" min="0" max="100"><input type="number" id="majA" min="0" max="100"></div>
     <div class="row"><label for="majW">굵은 선 두께</label><input type="range" id="majWR" min="1" max="4" step="0.5"><input type="number" id="majW" min="1" max="6" step="0.5"></div>
@@ -210,7 +239,7 @@ button,label,input,select{touch-action:manipulation}
       <button id="snapSel">선택 칸 정렬</button>
       <button id="clear">모두 지우기</button>
     </div>
-    <p class="note">이동 모드: 도트를 끌어 옮기고, 빈 곳을 끌면 여러 개를 고를 수 있어요. Shift로 추가 선택, 방향키로 한 칸씩, Delete로 삭제. 칸에 맞추기를 끄면 자유롭게 옮겨져요.</p>
+    <p class="note">지금 레이어의 도트만 고르고 지워져요. 이동 모드: 도트를 끌어 옮기고, 빈 곳을 끌면 여러 개를 고를 수 있어요. Shift로 추가 선택, 방향키로 한 칸씩, Delete로 삭제. 칸에 맞추기를 끄면 자유롭게 옮겨져요.</p>
   </section>
   <section>
     <h2>내보내기</h2>
@@ -223,7 +252,7 @@ button,label,input,select{touch-action:manipulation}
       <label class="btn" for="fJson">작업 파일 열기</label>
     </div>
     <input type="file" id="fJson" accept=".json,application/json">
-    <p class="note">SVG는 실제 크기(mm)로 저장돼 스텐실 프린터나 일러스트레이터에서 그대로 쓸 수 있어요. 작업은 이 브라우저에 자동으로 기억돼요.</p>
+    <p class="note">보이는 레이어가 모두 합쳐져서 저장돼요. 작업 파일은 지금 탭을 레이어째 저장하고, 열면 새 탭으로 열려요. SVG는 실제 크기(mm)로 저장돼 스텐실 프린터나 일러스트레이터에서 그대로 쓸 수 있어요. 작업은 이 브라우저에 자동으로 기억돼요.</p>
   </section>
 </aside>
 </main>
@@ -232,27 +261,50 @@ button,label,input,select{touch-action:manipulation}
 <script>
 {
 const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
 const MM={mm:1,cm:10,in:25.4};
-const S={cols:24,rows:36,thr:128,cov:35,inv:false,trim:true,useCol:false,half:false,majA:50,majW:2,ps:100,bw:1,dt:'pen',press:true,penOnly:false,skOn:true,lock:true,
-  unit:'mm',cellMM:3,marMM:5,cwMM:100,chMM:150,cellAuto:true,dpi:300,dot:90,dotC:'#101418',bgC:'#ffffff',bgOff:false,
+const CPK=['thr','cov','inv','trim','useCol','half','sc'];   // conversion settings kept per layer
+const DEF={cols:24,rows:36,thr:128,cov:35,inv:false,trim:true,useCol:false,half:false,sc:100,majA:50,majW:2,ps:100,bw:1,dt:'pen',press:true,penOnly:false,skOn:true,lock:true,ruler:true,
+  unit:'mm',marMM:5,cwMM:100,chMM:150,dpi:300,dot:90,dotC:'#101418',bgC:'#ffffff',bgOff:false,
   gOn:true,gC:'#c9ced4',maj:0,ulOn:false,ul:35,snap:true,xGrid:false};
-let dots=[];               // {x,y,c} centers in grid units
-let sel=new Set();
-let mode='move',brush=S.dotC;
-let src=null;              // {img,W,H,data(Uint8ClampedArray),lum(Float32Array),bbox,url}
-let crop=null;             // {x,y,w,h} in src px mapped to grid
+const S={...DEF};
+const cpOf=o=>Object.fromEntries(CPK.map(k=>[k,o[k]]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let tabs=[],TB=null;       // tabs: separate canvases
+let layers=[],L=null;      // layers of the open tab, active layer
+let dots=[],src=null,crop=null,CP=cpOf(DEF);   // working copies of the active layer
+let sel=new Set(),mode='move',brush=S.dotC;
 let undoS=[],redoS=[];
 let view={s:20,ox:0,oy:0};
+let cellMap=null;
+
+/* ---------- layers ---------- */
+function newLayer(name,cp){const sk=document.createElement('canvas');sk.width=sk.height=1;
+  return{id:uid(),name,vis:true,op:100,cp:{...(cp||cpOf(S))},dots:[],src:null,crop:null,sk,skx:sk.getContext('2d',{willReadFrequently:true}),k:1,skUsed:false,skDirty:false,skURL:null,imgURL:null}}
+function stash(){if(L){L.dots=dots;L.src=src;L.crop=crop}}
+function pull(){dots=L.dots;src=L.src;crop=L.crop;CP=L.cp;Object.assign(S,L.cp);cellMap=null}
+function withLayer(X,fn){stash();const P=L;L=X;pull();fn();stash();L=P;pull()}
+function setActive(X){stash();L=X;pull();sel.clear();syncUI();draw()}
+function layerName(){let i=layers.length+1;while(layers.some(X=>X.name=='레이어 '+i))i++;return '레이어 '+i}
 
 /* ---------- history ---------- */
-const snapJ=()=>JSON.stringify({c:S.cols,r:S.rows,d:dots.map(packDot)});
 const packDot=d=>d.k?[+d.x.toFixed(3),+d.y.toFixed(3),d.c,+(d.r||1).toFixed(3),1]:(d.r&&d.r!=1)?[+d.x.toFixed(3),+d.y.toFixed(3),d.c,+d.r.toFixed(3)]:[+d.x.toFixed(3),+d.y.toFixed(3),d.c];
-const snap=withSk=>({j:snapJ(),sk:withSk?skGet():undefined});
-function restore(j){const o=JSON.parse(j);S.cols=o.c;S.rows=o.r;dots=o.d.map(a=>({x:a[0],y:a[1],c:a[2],r:a[3]||1,k:a[4]?1:0}));cellMap=null;sel.clear();syncUI();draw();save()}
-function push(withSk){undoS.push(snap(withSk));let t=0;for(let i=undoS.length-1;i>=0;i--){t+=undoS[i].j.length+(undoS[i].sk?undoS[i].sk.data.length/2:0);if(t>4e7||undoS.length-i>60){undoS.splice(0,i+1);break}}redoS=[];btnState()}
-function undo(){if(!undoS.length)return;const e=undoS.pop();redoS.push(snap(e.sk!==undefined));restore(e.j);if(e.sk!==undefined){skPut(e.sk);draw()}btnState()}
-function redo(){if(!redoS.length)return;const e=redoS.pop();undoS.push(snap(e.sk!==undefined));restore(e.j);if(e.sk!==undefined){skPut(e.sk);draw()}btnState()}
+const unpackDot=a=>({x:+a[0],y:+a[1],c:/^#[0-9a-f]{6}$/i.test(a[2])?a[2]:'#101418',r:+a[3]>0?Math.min(4,+a[3]):1,k:a[4]?1:0});
+const GK=['cols','rows','cwMM','chMM','marMM','lock'];
+function snap(skL){stash();return{g:Object.fromEntries(GK.map(k=>[k,S[k]])),act:L,
+  list:layers.map(X=>({X,name:X.name,vis:X.vis,op:X.op,cp:{...X.cp},d:X.dots.map(packDot),src:X.src,crop:X.crop})),
+  sk:skL?skL.map(X=>({X,im:X.skUsed?X.skx.getImageData(0,0,X.sk.width,X.sk.height):null,k:X.k,w:X.sk.width,h:X.sk.height})):null}}
+const esz=e=>e.list.reduce((t,x)=>t+x.d.length*40,0)+(e.sk?e.sk.reduce((t,s)=>t+(s.im?s.im.data.length:0),0):0);
+function push(x){const skL=x===true?[L]:x==='all'?layers.slice():Array.isArray(x)?x:null;undoS.push(snap(skL));
+  let t=0;for(let i=undoS.length-1;i>=0;i--){t+=esz(undoS[i]);if(t>6e7||undoS.length-i>50){undoS.splice(0,i+1);break}}redoS=[];btnState()}
+function putSk(s){const X=s.X;X.sk.width=s.w;X.sk.height=s.h;X.k=s.k;if(s.im){X.skx.putImageData(s.im,0,0);X.skUsed=true}else X.skUsed=false;X.skDirty=true}
+function restore(e){Object.assign(S,e.g);
+  layers=e.list.map(x=>{const X=x.X;Object.assign(X,{name:x.name,vis:x.vis,op:x.op,cp:{...x.cp},dots:x.d.map(unpackDot),src:x.src,crop:x.crop});return X});
+  if(e.sk)e.sk.forEach(putSk);TB.layers=layers;L=e.act;pull();sel.clear();syncUI();draw();save()}
+function undo(){if(!undoS.length)return;const e=undoS.pop();redoS.push(snap(e.sk&&e.sk.map(s=>s.X)));restore(e);btnState()}
+function redo(){if(!redoS.length)return;const e=redoS.pop();undoS.push(snap(e.sk&&e.sk.map(s=>s.X)));restore(e);btnState()}
 function btnState(){$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length}
 
 /* ---------- image analysis ---------- */
@@ -270,40 +322,55 @@ function analyze(im){
   if(hi-lo>20)for(let i=0;i<W*H;i++)lum[i]=Math.max(0,Math.min(255,(lum[i]-lo)*255/(hi-lo)));
   let url;const k2=Math.min(1,1000/Math.max(W,H));
   if(k2<1){const c2=document.createElement('canvas');c2.width=Math.round(W*k2);c2.height=Math.round(H*k2);c2.getContext('2d').drawImage(c,0,0,c2.width,c2.height);url=c2.toDataURL('image/jpeg',.88)}else url=c.toDataURL('image/jpeg',.88);
-  src={img:c,W,H,data,lum,url};
+  return{img:c,W,H,data,lum,url};
 }
-function isOn(l){return S.inv?l>S.thr:l<S.thr}
-function bbox(){
-  const {W,H,lum}=src;let x0=W,y0=H,x1=-1,y1=-1;
-  for(let y=0;y<H;y+=2)for(let x=0;x<W;x+=2)if(isOn(lum[y*W+x])){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+const isOn=(l,P)=>P.inv?l>P.thr:l<P.thr;
+function bbox(sr,P){
+  const {W,H,lum}=sr;let x0=W,y0=H,x1=-1,y1=-1;
+  for(let y=0;y<H;y+=2)for(let x=0;x<W;x+=2)if(isOn(lum[y*W+x],P)){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
   if(x1<0)return{x:0,y:0,w:W,h:H};
   const p=Math.round(Math.max(x1-x0,y1-y0)*.02)+2;
   x0=Math.max(0,x0-p);y0=Math.max(0,y0-p);x1=Math.min(W,x1+p);y1=Math.min(H,y1+p);
   return{x:x0,y:y0,w:x1-x0,h:y1-y0};
 }
-function convert(record=true){
-  if(!src)return;
-  if(record)push();
-  const b=S.trim?bbox():{x:0,y:0,w:src.W,h:src.H};
-  const cell=b.w/S.cols;
-  if(S.lock)S.rows=Math.max(1,Math.round(b.h/cell));
-  const gh=S.rows*cell;
-  crop={x:b.x,y:b.y+(b.h-gh)/2,w:b.w,h:gh};
-  const {W,H,lum,data}=src,out=[];
-  const step=Math.max(1,Math.floor(cell/10));
+// convert the active layer's picture onto the whole canvas grid (fit inside, centered)
+function convertCore(){
+  const P=CP,sr=src,b=P.trim?bbox(sr,P):{x:0,y:0,w:sr.W,h:sr.H};
+  const cell=Math.max(b.w/S.cols,b.h/S.rows)*100/clamp(P.sc||100,5,100);
+  crop={x:b.x+(b.w-S.cols*cell)/2,y:b.y+(b.h-S.rows*cell)/2,w:S.cols*cell,h:S.rows*cell};
+  const {W,H,lum,data}=sr,out=[],step=Math.max(1,Math.floor(cell/10));
   for(let r=0;r<S.rows;r++)for(let q=0;q<S.cols;q++){
     const x0=Math.floor(crop.x+q*cell),x1=Math.floor(crop.x+(q+1)*cell),y0=Math.floor(crop.y+r*cell),y1=Math.floor(crop.y+(r+1)*cell);
+    if(x1<0||y1<0||x0>=W||y0>=H)continue;
     let n=0,on=0,R=0,G=0,B=0;
     for(let y=y0;y<Math.max(y1,y0+1);y+=step)for(let x=x0;x<Math.max(x1,x0+1);x+=step){
       n++;if(x<0||y<0||x>=W||y>=H)continue;const i=y*W+x;
-      if(isOn(lum[i])){on++;R+=data[i*4];G+=data[i*4+1];B+=data[i*4+2]}
+      if(isOn(lum[i],P)){on++;R+=data[i*4];G+=data[i*4+1];B+=data[i*4+2]}
     }
-    if(n&&on/n*100>=S.cov)out.push({x:q+.5,y:r+.5,c:S.useCol?hex(R/on,G/on,B/on):S.dotC,r:S.half?Math.max(.2,Math.sqrt(on/n)):1});
+    if(n&&on/n*100>=P.cov)out.push({x:q+.5,y:r+.5,c:P.useCol?hex(R/on,G/on,B/on):S.dotC,r:P.half?Math.max(.2,Math.sqrt(on/n)):1});
   }
-  dots=out;sel.clear();cellMap=null;if(skUsed){skFit();skApply(0,0,S.cols-1,S.rows-1);cellMap=null}syncUI();fit();draw();save();
+  dots=out;cellMap=null;if(L.skUsed){skApply(0,0,S.cols-1,S.rows-1);cellMap=null}
 }
 const darken=h=>{const n=parseInt(h.slice(1),16);return hex((n>>16&255)*.55,(n>>8&255)*.55,(n&255)*.55)};
 const hex=(r,g,b)=>'#'+[r,g,b].map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+
+/* ---------- grid that fills the canvas ---------- */
+function rowsFor(s){const c=(s.cwMM-2*s.marMM)/s.cols;return clamp(Math.floor((s.chMM-2*s.marMM)/c+1e-6),1,1000)}
+function fitRows(){if(S.lock)S.rows=rowsFor(S)}
+function geo(){const m=S.marMM,c=Math.max(.001,Math.min((S.cwMM-2*m)/S.cols,(S.chMM-2*m)/S.rows));return{c,gx:(S.cwMM-S.cols*c)/2,gy:(S.chMM-S.rows*c)/2}}
+// re-lay every layer on the grid after the grid or canvas changed
+function regrid(record=true,canvas=false){
+  if(record)push(canvas?'all':undefined);fitRows();
+  for(const X of layers)skEnsure(X);
+  for(const X of layers)withLayer(X,()=>{if(src)convertCore();else{if(L.skUsed)skRedot();dots=dots.filter(d=>d.x>=0&&d.y>=0&&d.x<S.cols&&d.y<S.rows)}});
+  sel.clear();syncUI();fit();draw();save();
+}
+// record the grid before it changes, then re-lay
+let rgT=0,rgPend=false;const rgPre=()=>{if(!rgPend){push();rgPend=true}};
+const regridLater=()=>{clearTimeout(rgT);rgT=setTimeout(()=>{rgPend=false;regrid(false)},150)};
+function geoChange(fn,canvas){push(canvas?'all':undefined);fn();regrid(false,canvas)}
+// conversion settings changed: redo only the active layer
+let convT=0;function reconv(){clearTimeout(convT);convT=setTimeout(()=>{push();L.cp=cpOf(S);CP=L.cp;if(src)convertCore();else if(L.skUsed)skRedot();sel.clear();swatches();renderLayers();draw();save()},150)}
 
 /* ---------- sample drawing ---------- */
 function sample(){
@@ -320,18 +387,20 @@ function sample(){
 
 /* ---------- view & drawing ---------- */
 function resize(){const r=stage.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);draw()}
-function fit(){const r=stage.getBoundingClientRect(),G=geo();const x0=Math.min(0,-G.gx/G.c),y0=Math.min(0,-G.gy/G.c),x1=Math.max(S.cols,(S.cwMM-G.gx)/G.c),y1=Math.max(S.rows,(S.chMM-G.gy)/G.c);const s=Math.max(.02,Math.min((r.width-40)/(x1-x0),(r.height-40)/(y1-y0)));view={s,ox:(r.width-(x1-x0)*s)/2-x0*s,oy:(r.height-(y1-y0)*s)/2-y0*s}}
+function fit(){const r=stage.getBoundingClientRect(),G=geo(),x0=-G.gx/G.c,y0=-G.gy/G.c,x1=(S.cwMM-G.gx)/G.c,y1=(S.chMM-G.gy)/G.c,pl=S.ruler?40:20,pt=S.ruler?32:20;
+  const s=Math.max(.02,Math.min((r.width-pl-20)/(x1-x0),(r.height-pt-20)/(y1-y0)));view={s,ox:pl+((r.width-pl-20)-(x1-x0)*s)/2-x0*s,oy:pt+((r.height-pt-20)-(y1-y0)*s)/2-y0*s}}
 function zoomAt(f,px,py){const s=Math.max(.02,Math.min(300,view.s*f));const k=s/view.s;view.ox=px-(px-view.ox)*k;view.oy=py-(py-view.oy)*k;view.s=s;draw()}
 let raf=0;
-function draw(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;render(ctx,{s:view.s,ox:view.ox,oy:view.oy,dpr:devicePixelRatio||1,screen:true})})}
+function draw(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;if(L)render(ctx,{s:view.s,ox:view.ox,oy:view.oy,dpr:devicePixelRatio||1,screen:true})})}
+function paper(s,ox,oy){const G=geo(),q=s/G.c;return{q,PX:ox-G.gx*q,PY:oy-G.gy*q,PW:S.cwMM*q,PH:S.chMM*q}}
 function render(g,o){
-  const {s,ox,oy,dpr}=o,W=S.cols*s,H=S.rows*s;
+  stash();
+  const {s,ox,oy,dpr}=o,W=S.cols*s,H=S.rows*s,P=paper(s,ox,oy);
   g.setTransform(dpr,0,0,dpr,0,0);
-  if(o.screen){g.clearRect(0,0,cv.width,cv.height)}
-  if(o.screen){const G=geo(),PX=ox-G.gx/G.c*s,PY=oy-G.gy/G.c*s,PW=S.cwMM/G.c*s,PH=S.chMM/G.c*s;g.fillStyle='rgba(0,0,0,.12)';g.fillRect(PX+3,PY+4,PW,PH);g.fillStyle=S.bgC;g.fillRect(PX,PY,PW,PH);g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=1;g.strokeRect(PX,PY,PW,PH)}
+  if(o.screen){g.clearRect(0,0,cv.width,cv.height);g.fillStyle='rgba(0,0,0,.12)';g.fillRect(P.PX+3,P.PY+4,P.PW,P.PH);g.fillStyle=S.bgC;g.fillRect(P.PX,P.PY,P.PW,P.PH);g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=1;g.strokeRect(P.PX,P.PY,P.PW,P.PH)}
   else if(!S.bgOff){g.fillStyle=S.bgC;g.fillRect(0,0,o.fullW,o.fullH)}
-  if(o.screen&&S.skOn&&skUsed){g.globalAlpha=.22;g.imageSmoothingEnabled=true;g.drawImage(sk,0,0,sk.width,sk.height,ox,oy,W,H);g.globalAlpha=1}
-  if(o.screen&&S.ulOn&&src&&crop){g.globalAlpha=S.ul/100;g.drawImage(src.img,crop.x,crop.y,crop.w,crop.h,ox,oy,W,H);g.globalAlpha=1}
+  if(o.screen&&S.skOn&&L.vis&&L.skUsed){g.globalAlpha=.22;g.drawImage(L.sk,P.PX,P.PY,P.PW,P.PH);g.globalAlpha=1}
+  if(o.screen&&S.ulOn&&L.vis&&src&&crop){g.globalAlpha=S.ul/100;g.save();g.beginPath();g.rect(ox,oy,W,H);g.clip();g.drawImage(src.img,crop.x,crop.y,crop.w,crop.h,ox,oy,W,H);g.restore();g.globalAlpha=1}
   if((o.screen&&S.gOn)||(o.export&&S.xGrid)){
     const lw=o.export?Math.max(1,s/24):1;
     const lines=(every,width)=>{g.beginPath();for(let i=0;i<=S.cols;i++)if(i%every==0){const x=ox+i*s;g.moveTo(x,oy);g.lineTo(x,oy+H)}for(let j=0;j<=S.rows;j++)if(j%every==0){const y=oy+j*s;g.moveTo(ox,y);g.lineTo(ox+W,y)}g.lineWidth=width;g.stroke()};
@@ -340,14 +409,32 @@ function render(g,o){
     if(S.maj>0&&S.majA>0&&(s*S.maj>=4||o.export)){g.globalAlpha=S.majA/100;g.strokeStyle=darken(S.gC);lines(S.maj,lw*S.majW);g.globalAlpha=1}
     g.strokeStyle=S.gC;g.lineWidth=lw;g.strokeRect(ox,oy,W,H);
   }
-  const r0=S.dot/200*s,by={};
-  for(const d of dots)(by[d.c]||(by[d.c]=[])).push(d);
-  for(const c in by){g.fillStyle=c;g.beginPath();for(const d of by[c]){const x=ox+d.x*s,y=oy+d.y*s,r=r0*(d.r||1);g.moveTo(x+r,y);g.arc(x,y,r,0,Math.PI*2)}g.fill()}
+  const r0=S.dot/200*s;
+  for(const X of layers){if(!X.vis||!X.dots.length||!X.op)continue;g.globalAlpha=X.op/100;const by={};
+    for(const d of X.dots)(by[d.c]||(by[d.c]=[])).push(d);
+    for(const c in by){g.fillStyle=c;g.beginPath();for(const d of by[c]){const x=ox+d.x*s,y=oy+d.y*s,r=r0*(d.r||1);g.moveTo(x+r,y);g.arc(x,y,r,0,Math.PI*2)}g.fill()}
+    g.globalAlpha=1}
   if(o.screen){
     if(sel.size){g.strokeStyle='#ffb800';g.lineWidth=2.5;g.beginPath();for(const d of sel){const x=ox+d.x*s,y=oy+d.y*s,rr=Math.max(r0*(d.r||1),3)+3;g.moveTo(x+rr,y);g.arc(x,y,rr,0,Math.PI*2)}g.stroke()}
     if(box){g.fillStyle='rgba(255,216,74,.18)';g.strokeStyle='#e0a800';g.lineWidth=1;const x=ox+Math.min(box.x0,box.x1)*s,y=oy+Math.min(box.y0,box.y1)*s,w=Math.abs(box.x1-box.x0)*s,h=Math.abs(box.y1-box.y0)*s;g.fillRect(x,y,w,h);g.strokeRect(x,y,w,h)}
-    $('hud').textContent=`${S.cols}×${S.rows}칸 · 도트 ${dots.length}개${sel.size?` · 선택 ${sel.size}`:''} · ${Math.round(view.s)}px/칸`;
+    if(S.ruler)ruler(g,P);
+    $('hud').textContent=`${L.name}${L.vis?'':' (숨김)'} · ${S.cols}×${S.rows}칸 · 도트 ${dots.length}개${sel.size?` · 선택 ${sel.size}`:''}`;
   }
+}
+// rulers along the top and left edge of the paper, in the canvas unit
+function ruler(g,P){
+  const q=P.q,inch=S.unit=='in',maj=inch?25.4:10;if(maj*q<5)return;
+  let mi=inch?25.4/8:1;if(mi*q<4)mi=inch?25.4/4:5;if(mi*q<4)mi=maj;
+  let lab=maj;while(lab*q<30)lab*=2;
+  const on=(t,st)=>Math.abs(t/st-Math.round(t/st))<1e-6,T=P.PY-3,Lf=P.PX-3;
+  g.save();g.strokeStyle=g.fillStyle=getComputedStyle(document.body).color;g.globalAlpha=.7;g.lineWidth=1;g.beginPath();
+  for(let t=0;t<=S.cwMM+1e-6;t+=mi){const x=Math.round(P.PX+t*q)+.5,l=on(t,maj)?9:on(t,maj/2)?6:3;g.moveTo(x,T);g.lineTo(x,T-l)}
+  for(let t=0;t<=S.chMM+1e-6;t+=mi){const y=Math.round(P.PY+t*q)+.5,l=on(t,maj)?9:on(t,maj/2)?6:3;g.moveTo(Lf,y);g.lineTo(Lf-l,y)}
+  g.stroke();g.globalAlpha=.85;g.font='10px Manrope,sans-serif';
+  const lb=t=>S.unit=='mm'?Math.round(t):S.unit=='cm'?+(t/10).toFixed(1):+(t/25.4).toFixed(2);
+  g.textAlign='center';g.textBaseline='bottom';for(let t=0;t<=S.cwMM+1e-6;t+=lab)g.fillText(lb(t),P.PX+t*q,T-10);
+  g.textAlign='right';g.textBaseline='middle';for(let t=lab;t<=S.chMM+1e-6;t+=lab)g.fillText(lb(t),Lf-11,P.PY+t*q);
+  g.restore();
 }
 
 /* ---------- hit testing ---------- */
@@ -356,56 +443,54 @@ function dotAt(x,y){const b=S.dot/200;let best=null,bd=Infinity;for(const d of d
 function inGrid(x,y){return x>=0&&y>=0&&x<S.cols&&y<S.rows}
 const cellC=v=>Math.floor(v)+.5;
 
-
-/* ---------- sketch (draw directly) ---------- */
-const sk=document.createElement('canvas'),skx=sk.getContext('2d',{willReadFrequently:true});let skK=16,skUsed=false,skC=0,skR=0;
-function skSize(){return Math.max(2,Math.min(16,Math.floor(Math.sqrt(2.5e6/(S.cols*S.rows)))))}
-function skFit(){ // keep the drawing when the grid changes: stretch it onto the new grid
-  const K=skSize(),w=S.cols*K,h=S.rows*K;if(sk.width==w&&sk.height==h)return;
-  let old=null;if(skUsed&&sk.width&&sk.height){old=document.createElement('canvas');old.width=sk.width;old.height=sk.height;old.getContext('2d').drawImage(sk,0,0)}
-  skC=S.cols;skR=S.rows;sk.width=w;sk.height=h;skK=K;if(old)skx.drawImage(old,0,0,w,h);
-}
-const skGet=()=>skUsed?skx.getImageData(0,0,sk.width,sk.height):null;
-function skPut(im){if(!im){skx.clearRect(0,0,sk.width,sk.height);skUsed=false;return}if(sk.width!=im.width||sk.height!=im.height){sk.width=im.width;sk.height=im.height;skK=im.width/S.cols;skC=S.cols;skR=S.rows}skx.putImageData(im,0,0);skUsed=true}
-let cellMap=null;
+/* ---------- sketch (draw directly), kept in canvas mm space ---------- */
+function kFor(s=S){return Math.max(1,Math.min(8,Math.sqrt(6e6/(s.cwMM*s.chMM))))}
+function skEnsure(X){const k=kFor(),w=Math.max(1,Math.round(S.cwMM*k)),h=Math.max(1,Math.round(S.chMM*k));if(X.sk.width==w&&X.sk.height==h)return;
+  let old=null;if(X.skUsed){old=document.createElement('canvas');old.width=X.sk.width;old.height=X.sk.height;old.getContext('2d').drawImage(X.sk,0,0)}
+  const f=k/X.k;X.sk.width=w;X.sk.height=h;X.k=k;
+  if(old){const dw=old.width*f,dh=old.height*f;X.skx.drawImage(old,(w-dw)/2,(h-dh)/2,dw,dh)}X.skDirty=true}
 function buildCellMap(){cellMap=new Map();for(const d of dots){const q=Math.floor(d.x),r=Math.floor(d.y);if(Math.abs(d.x-(q+.5))<.26&&Math.abs(d.y-(r+.5))<.26)cellMap.set(q+','+r,d)}}
-function skApply(x0,y0,x1,y1){ // grid-cell box; update dots from sketch coverage
+function skApply(x0,y0,x1,y1){ // grid-cell box; update the active layer's dots from sketch coverage
   if(!cellMap)buildCellMap();
   x0=Math.max(0,Math.floor(x0));y0=Math.max(0,Math.floor(y0));x1=Math.min(S.cols-1,Math.floor(x1));y1=Math.min(S.rows-1,Math.floor(y1));if(x1<x0||y1<y0)return false;
-  const K=skK,data=skx.getImageData(x0*K,y0*K,(x1-x0+1)*K,(y1-y0+1)*K).data,W=(x1-x0+1)*K;let ch=false;
-  for(let r=y0;r<=y1;r++)for(let q=x0;q<=x1;q++){
-    let on=0;for(let y=0;y<K;y++){let i=((r-y0)*K+y)*W+(q-x0)*K;for(let x=0;x<K;x++,i++)if(data[i*4+3]>100)on++}
-    const cv2=on/(K*K),key=q+','+r,d=cellMap.get(key);
-    if(cv2*100>=S.cov){const rr=S.half?Math.max(.2,Math.sqrt(cv2)):1;
-      if(!d){const nd={x:q+.5,y:r+.5,c:brush,r:rr,k:1};dots.push(nd);cellMap.set(key,nd);ch=true}
-      else if(d.k&&S.half&&Math.abs(d.r-rr)>.01){d.r=rr;ch=true}}
-    else if(d&&d.k){if(S.half&&cv2>0.02){const rr=Math.max(.2,Math.sqrt(cv2));if(Math.abs(d.r-rr)>.01){d.r=rr;ch=true}}else{dots.splice(dots.indexOf(d),1);sel.delete(d);cellMap.delete(key);ch=true}}
-  }
+  const G=geo(),k=L.k,c=G.c*k,ox=G.gx*k,oy=G.gy*k;
+  const px0=Math.max(0,Math.floor(ox+x0*c)),py0=Math.max(0,Math.floor(oy+y0*c)),px1=Math.min(L.sk.width,Math.ceil(ox+(x1+1)*c)),py1=Math.min(L.sk.height,Math.ceil(oy+(y1+1)*c));
+  if(px1<=px0||py1<=py0)return false;
+  const W=px1-px0,Hh=py1-py0,data=L.skx.getImageData(px0,py0,W,Hh).data;let ch=false;
+  for(let r=y0;r<=y1;r++){const t0=Math.floor(oy+r*c),b0=Math.max(0,t0-py0),b1=Math.min(Hh,Math.max(Math.floor(oy+(r+1)*c),t0+1)-py0);
+    for(let q=x0;q<=x1;q++){const s0=Math.floor(ox+q*c),a0=Math.max(0,s0-px0),a1=Math.min(W,Math.max(Math.floor(ox+(q+1)*c),s0+1)-px0);
+      let on=0,n=0;for(let y=b0;y<b1;y++){let i=(y*W+a0)*4+3;for(let x=a0;x<a1;x++,i+=4){n++;if(data[i]>100)on++}}
+      const cv2=n?on/n:0,key=q+','+r,d=cellMap.get(key);
+      if(cv2*100>=CP.cov){const rr=CP.half?Math.max(.2,Math.sqrt(cv2)):1;
+        if(!d){const nd={x:q+.5,y:r+.5,c:brush,r:rr,k:1};dots.push(nd);cellMap.set(key,nd);ch=true}
+        else if(d.k&&CP.half&&Math.abs(d.r-rr)>.01){d.r=rr;ch=true}}
+      else if(d&&d.k){if(CP.half&&cv2>0.02){const rr=Math.max(.2,Math.sqrt(cv2));if(Math.abs(d.r-rr)>.01){d.r=rr;ch=true}}else{dots.splice(dots.indexOf(d),1);sel.delete(d);cellMap.delete(key);ch=true}}
+    }}
   return ch;
 }
-function skRedot(){ // rebuild every sketch-made dot from the drawing
-  dots=dots.filter(d=>!d.k);cellMap=null;if(skUsed)skApply(0,0,S.cols-1,S.rows-1);cellMap=null;
-}
+function skRedot(){dots=dots.filter(d=>!d.k);cellMap=null;if(L.skUsed)skApply(0,0,S.cols-1,S.rows-1);cellMap=null}
 function skStroke(p,e,first){
-  const pr=(S.press&&e.pointerType=='pen'&&e.pressure>0)?Math.max(.15,e.pressure*1.6):1,w=Math.max(.6,S.bw*skK*pr);
-  const x=p.x*skK,y=p.y*skK;skx.globalCompositeOperation=S.dt=='erase'?'destination-out':'source-over';
-  skx.strokeStyle=skx.fillStyle='#000';skx.lineCap=skx.lineJoin='round';skx.lineWidth=w;
-  skx.beginPath();if(first||!op.lp){skx.arc(x,y,w/2,0,7);skx.fill()}else{skx.moveTo(op.lp.x,op.lp.y);skx.lineTo(x,y);skx.stroke()}
-  skx.globalCompositeOperation='source-over';skUsed=true;
-  const lx=op.lp?op.lp.x:x,ly=op.lp?op.lp.y:y,m=w/2+1;op.lp={x,y};
-  if(skApply((Math.min(lx,x)-m)/skK,(Math.min(ly,y)-m)/skK,(Math.max(lx,x)+m)/skK,(Math.max(ly,y)+m)/skK))op.changed=true;
+  const G=geo(),k=L.k,pr=(S.press&&e.pointerType=='pen'&&e.pressure>0)?Math.max(.15,e.pressure*1.6):1,w=Math.max(.6,S.bw*G.c*k*pr);
+  const x=(G.gx+p.x*G.c)*k,y=(G.gy+p.y*G.c)*k,sx=L.skx;sx.globalCompositeOperation=S.dt=='erase'?'destination-out':'source-over';
+  sx.strokeStyle=sx.fillStyle='#000';sx.lineCap=sx.lineJoin='round';sx.lineWidth=w;
+  sx.beginPath();if(first||!op.lp){sx.arc(x,y,w/2,0,7);sx.fill()}else{sx.moveTo(op.lp.x,op.lp.y);sx.lineTo(x,y);sx.stroke()}
+  sx.globalCompositeOperation='source-over';L.skUsed=true;L.skDirty=true;
+  const lx=op.lp?op.lp.x:x,ly=op.lp?op.lp.y:y,m=w/2+1,gx=v=>(v/k-G.gx)/G.c,gy=v=>(v/k-G.gy)/G.c;op.lp={x,y};
+  skApply(gx(Math.min(lx,x)-m),gy(Math.min(ly,y)-m),gx(Math.max(lx,x)+m),gy(Math.max(ly,y)+m));
   op.changed=true;draw();
 }
 
 /* ---------- pointer interaction ---------- */
 let op=null,box=null,spaceDown=false,multi=false;const ptrs=new Map();let pinch=null;
 cv.addEventListener('pointerdown',e=>{
+  if(!L)return;
   cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(ptrs.size==2){ if(op&&op.changed===false&&op.snap0){undoS.pop();btnState()} op=null;box=null;const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};draw();return}
   if(ptrs.size>2)return;
   const p=toGrid(e);
   if(mode=='pan'||spaceDown||e.button==1||(mode=='draw'&&S.penOnly&&e.pointerType=='touch')){op={t:'pan',px:p.px,py:p.py};return}
-  if(mode=='draw'){skFit();push(true);cellMap=null;op={t:'draw',changed:false,snap0:true,lp:null};skStroke(p,e,true);return}
+  if(!L.vis){toast('숨긴 레이어예요. 레이어 목록에서 "숨김"을 눌러 보이게 해 주세요');return}
+  if(mode=='draw'){skEnsure(L);push(true);cellMap=null;op={t:'draw',changed:false,snap0:true,lp:null};skStroke(p,e,true);return}
   if(mode=='move'){
     const d=dotAt(p.x,p.y);
     if(d){
@@ -441,7 +526,7 @@ function endPtr(e){
   if(!op){return}
   if(op.t=='box'){const x0=Math.min(box.x0,box.x1),x1=Math.max(box.x0,box.x1),y0=Math.min(box.y0,box.y1),y1=Math.max(box.y0,box.y1);for(const d of dots)if(d.x>=x0&&d.x<=x1&&d.y>=y0&&d.y<=y1)sel.add(d);box=null}
   if(op.snap0&&!op.changed){undoS.pop();btnState()}
-  if(op.changed){save();swatches()}
+  if(op.changed){save();swatches();renderLayers()}
   cellMap=null;op=null;draw();
 }
 cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
@@ -480,7 +565,7 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{if(e.key==' ')spaceDown=false});
 
 /* ---------- UI wiring ---------- */
-function setMode(m){mode=m;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==m));cv.style.cursor={move:'default',add:'crosshair',erase:'cell',paint:'crosshair',size:'crosshair',draw:'crosshair',pan:'grab'}[m];if(m=='draw')skFit()}
+function setMode(m){mode=m;document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==m));cv.style.cursor={move:'default',add:'crosshair',erase:'cell',paint:'crosshair',size:'crosshair',draw:'crosshair',pan:'grab'}[m];if(m=='draw'&&L)skEnsure(L)}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
 $('undo').onclick=undo;$('redo').onclick=redo;
 $('zin').onclick=()=>{const r=stage.getBoundingClientRect();zoomAt(1.25,r.width/2,r.height/2)};
@@ -488,17 +573,15 @@ $('zout').onclick=()=>{const r=stage.getBoundingClientRect();zoomAt(.8,r.width/2
 $('zfit').onclick=()=>{fit();draw()};
 
 // paired range + number inputs
-function pair(key,id,onChange){
+function pair(key,id,onChange,pre){
   const n=$(id),r=$(id+'R');
-  const set=v=>{v=+v;if(isNaN(v))return;S[key]=v;n.value=v;if(r)r.value=v;onChange()};
+  const set=v=>{v=+v;if(isNaN(v))return;if(pre)pre();S[key]=v;n.value=v;if(r)r.value=v;onChange()};
   n.addEventListener('change',()=>set(n.value));
   if(r){r.addEventListener('input',()=>{n.value=r.value;if(!r.dataset.lazy)set(r.value)});r.addEventListener('change',()=>set(r.value))}
 }
-let convT=0;const reconv=()=>{clearTimeout(convT);convT=setTimeout(()=>{if(src)convert();else if(skUsed){push(true);if(S.lock&&skC){S.rows=Math.max(1,Math.round(skR*S.cols/skC))}skFit();skRedot();syncUI();fit();draw();save()}else{resizeGrid()}},src||skUsed?180:0)};
-let pushedLive=false;
-pair('cols','cols',()=>{reconv();facts()});
-pair('rows','rows',()=>{if((src||skUsed)&&S.lock){S.lock=false;$('lock').checked=false}reconv();facts()});
-pair('thr','thr',reconv);pair('cov','cov',reconv);
+pair('cols','cols',()=>{S.cols=clamp(Math.round(S.cols),1,500);regridLater();facts()},rgPre);
+pair('rows','rows',()=>{S.rows=clamp(Math.round(S.rows),1,1000);S.lock=false;$('lock').checked=false;regridLater();facts()},rgPre);
+pair('thr','thr',reconv);pair('cov','cov',reconv);pair('sc','sc',reconv);
 pair('dot','dot',()=>{draw();facts();save()});
 let psG=false;
 pair('ps','ps',()=>{if(sel.size){if(!psG){push();psG=true}for(const d of sel)d.r=S.ps/100;draw()}save()});
@@ -509,32 +592,31 @@ $('psReset').onclick=()=>{if(!sel.size){toast('이동 모드에서 먼저 점을
 $('dotMM').addEventListener('change',()=>{const v=+$('dotMM').value;if(v>0){S.dot=Math.round(Math.max(5,Math.min(300,v/geo().c*100))*10)/10;syncUI();draw();save()}});
 pair('maj','maj',()=>{draw();save()});pair('majA','majA',()=>{draw();save()});pair('majW','majW',()=>{draw();save()});
 pair('ul','ul',()=>{S.ulOn=true;$('ulOn').checked=true;draw();save()});
-['colsR','rowsR','thrR','covR'].forEach(id=>$(id).dataset.lazy=1);
-function resizeGrid(){push();dots=dots.filter(d=>d.x<S.cols&&d.y<S.rows);syncUI();fit();draw();save()}
+['colsR','rowsR','thrR','covR','scR'].forEach(id=>$(id).dataset.lazy=1);
 const chk=(id,fn)=>$(id).addEventListener('change',()=>{S[id]=$(id).checked;fn()});
 chk('inv',reconv);chk('trim',reconv);chk('useCol',reconv);chk('half',reconv);chk('press',save);chk('penOnly',save);chk('skOn',draw);
+chk('ruler',()=>{fit();draw();save()});
 pair('bw','bw',save);
 document.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{S.dt=b.dataset.dt;setMode('draw');syncUI();save()});
-$('skClear').onclick=()=>{if(!skUsed)return;push(true);skPut(null);skRedot();draw();save();toast('스케치와 그 점들을 지웠어요. 되돌리기로 복구할 수 있어요')};
-$('skRedo').onclick=()=>{if(!skUsed){toast('아직 그린 스케치가 없어요');return}push(true);skFit();skRedot();draw();save();toast('스케치로 점을 다시 찍었어요')};chk('lock',()=>{if(S.lock)reconv()});
+$('skClear').onclick=()=>{if(!L.skUsed)return;push(true);L.skx.clearRect(0,0,L.sk.width,L.sk.height);L.skUsed=false;L.skDirty=true;skRedot();renderLayers();draw();save();toast('이 레이어의 스케치와 그 점들을 지웠어요. 되돌리기로 복구할 수 있어요')};
+$('skRedo').onclick=()=>{if(!L.skUsed){toast('이 레이어에는 아직 그린 스케치가 없어요');return}push();skEnsure(L);skRedot();renderLayers();draw();save();toast('스케치로 점을 다시 찍었어요')};
+$('lock').addEventListener('change',()=>geoChange(()=>{S.lock=$('lock').checked}));
 chk('gOn',draw);chk('ulOn',draw);chk('snap',save);chk('bgOff',save);
+
 // physical size
 const u=()=>MM[S.unit];
 const fmt=v=>+v.toFixed(S.unit=='mm'?2:3);
-function geo(){const m=S.marMM,c=S.cellAuto?Math.max(.01,Math.min((S.cwMM-2*m)/S.cols,(S.chMM-2*m)/S.rows)):S.cellMM;return{c,gx:(S.cwMM-S.cols*c)/2,gy:(S.chMM-S.rows*c)/2}}
-const physDone=(refit)=>{facts();if(refit)fit();draw();save()};
 const num=(id,fn)=>$(id).addEventListener('change',()=>{const v=+$(id).value;if(v>0||(id=='mar'&&v>=0))fn(v);else syncPhys()});
-$('unit').onchange=()=>{S.unit=$('unit').value;physDone()};
-num('cw',v=>{S.cwMM=v*u();$('preset').value='';physDone(true)});
-num('ch',v=>{S.chMM=v*u();$('preset').value='';physDone(true)});
-num('mar',v=>{S.marMM=v*u();physDone()});
-num('cellSz',v=>{S.cellMM=v*u();physDone()});
-$('cellAuto').onchange=()=>{S.cellMM=geo().c;S.cellAuto=$('cellAuto').checked;physDone()};
-$('preset').onchange=()=>{const v=$('preset').value;if(!v)return;const [w,h]=v.split('x').map(Number);S.cwMM=w;S.chMM=h;physDone(true)};
-$('swap').onclick=()=>{[S.cwMM,S.chMM]=[S.chMM,S.cwMM];$('preset').value='';physDone(true)};
-$('fitArt').onclick=()=>{const c=geo().c;S.cwMM=S.cols*c+2*S.marMM;S.chMM=S.rows*c+2*S.marMM;$('preset').value='';physDone(true)};
-$('dpi').onchange=()=>{S.dpi=+$('dpi').value;physDone()};
-function syncPhys(){const c=geo().c;$('unit').value=S.unit;$('cw').value=fmt(S.cwMM/u());$('ch').value=fmt(S.chMM/u());$('cellSz').value=fmt(c/u());$('cellSz').disabled=S.cellAuto;$('cellAuto').checked=S.cellAuto;$('mar').value=fmt(S.marMM/u());$('dpi').value=S.dpi}
+const canvasChanged=fn=>{geoChange(fn,true);$('preset').value=''};
+$('unit').onchange=()=>{S.unit=$('unit').value;facts();draw();save()};
+num('cw',v=>{if(v*u()<=2*S.marMM){toast('여백보다 커야 해요');syncPhys();return}canvasChanged(()=>S.cwMM=v*u())});
+num('ch',v=>{if(v*u()<=2*S.marMM){toast('여백보다 커야 해요');syncPhys();return}canvasChanged(()=>S.chMM=v*u())});
+num('mar',v=>{if(2*v*u()>=Math.min(S.cwMM,S.chMM)){toast('여백이 너무 커요');syncPhys();return}geoChange(()=>S.marMM=v*u(),true)});
+num('cellSz',v=>{const c=v*u();geoChange(()=>{S.cols=clamp(Math.floor((S.cwMM-2*S.marMM)/c+1e-6),1,500);S.lock=true})});
+$('preset').onchange=()=>{const v=$('preset').value;if(!v)return;const [w,h]=v.split('x').map(Number);geoChange(()=>{S.cwMM=w;S.chMM=h},true);$('preset').value=v};
+$('swap').onclick=()=>canvasChanged(()=>{[S.cwMM,S.chMM]=[S.chMM,S.cwMM]});
+$('dpi').onchange=()=>{S.dpi=+$('dpi').value;facts();save()};
+function syncPhys(){const c=geo().c;$('unit').value=S.unit;$('cw').value=fmt(S.cwMM/u());$('ch').value=fmt(S.chMM/u());if(document.activeElement!=$('cellSz'))$('cellSz').value=fmt(c/u());$('mar').value=fmt(S.marMM/u());$('dpi').value=S.dpi}
 function outSize(){const wmm=S.cwMM,hmm=S.chMM;return{wmm,hmm,wpx:Math.round(wmm/25.4*S.dpi),hpx:Math.round(hmm/25.4*S.dpi)}}
 function facts(){
   syncPhys();const o=outSize(),G=geo(),un=S.unit=='in'?'in':S.unit;
@@ -543,8 +625,57 @@ function facts(){
   $('fPx').textContent=`${o.wpx}×${o.hpx} px`;
   $('fPitch').textContent=`${+G.c.toFixed(2)} mm`;
   $('fDia').textContent=`${+(G.c*S.dot/100).toFixed(2)} mm`;if(document.activeElement!=$('dotMM'))$('dotMM').value=+(G.c*S.dot/100).toFixed(3);
-  $('warn').textContent=(G.gx<-1e-6||G.gy<-1e-6)?'작품이 캔버스보다 커서 가장자리가 잘려요. 캔버스를 키우거나 칸 크기를 줄여 주세요.':'';
+  $('warn').textContent=S.lock?'':'세로 칸 수를 직접 정해서 그리드가 캔버스를 다 채우지 않을 수 있어요. "캔버스에 맞춰 세로 칸 자동"을 켜면 꽉 채워져요.';
 }
+
+/* ---------- layers panel ---------- */
+function renderLayers(){
+  if(!L)return;stash();const i=layers.indexOf(L);
+  $('lys').innerHTML=layers.map((X,j)=>`<div class="ly${X===L?' on':''}"><button class="eye${X.vis?'':' off'}" data-v="${j}" aria-pressed="${X.vis}" title="${X.vis?'누르면 숨겨요':'누르면 보여요'}">${X.vis?'보임':'숨김'}</button><button class="nm" data-l="${j}"><span>${esc(X.name)}</span><small>도트 ${X.dots.length}${X.src?' · 그림':''}${X.skUsed?' · 스케치':''}</small></button></div>`).reverse().join('');
+  if(document.activeElement!=$('lyName'))$('lyName').value=L.name;$('lyOp').value=$('lyOpR').value=L.op;
+  $('lyDel').disabled=layers.length<2;$('lyMerge').disabled=i<1;$('lyUp').disabled=i>=layers.length-1;$('lyDown').disabled=i<1;
+}
+$('lys').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.v!=null){const X=layers[+b.dataset.v];X.vis=!X.vis;renderLayers();draw();save()}
+  else if(b.dataset.l!=null){const X=layers[+b.dataset.l];if(X!==L)setActive(X)}});
+function insertLayer(X){layers.splice(layers.indexOf(L)+1,0,X);setActive(X);save()}
+$('lyAdd').onclick=()=>{push();stash();const X=newLayer(layerName());skEnsure(X);insertLayer(X);if(!['draw','add'].includes(mode))setMode('draw');toast('새 레이어를 만들었어요')};
+$('lyDup').onclick=()=>{push();stash();const X=newLayer(L.name+' 복사',L.cp);X.vis=L.vis;X.op=L.op;X.dots=dots.map(d=>({...d}));X.src=src;X.crop=crop&&{...crop};X.imgURL=L.imgURL;
+  X.sk.width=L.sk.width;X.sk.height=L.sk.height;X.k=L.k;if(L.skUsed){X.skx.drawImage(L.sk,0,0);X.skUsed=true;X.skDirty=true}insertLayer(X);toast('레이어를 복제했어요')};
+function moveLayer(dir){const i=layers.indexOf(L),j=i+dir;if(j<0||j>=layers.length)return;push();layers.splice(i,1);layers.splice(j,0,L);renderLayers();draw();save()}
+$('lyUp').onclick=()=>moveLayer(1);$('lyDown').onclick=()=>moveLayer(-1);
+$('lyDel').onclick=()=>{if(layers.length<2)return;push();const i=layers.indexOf(L);layers.splice(i,1);setActive(layers[Math.max(0,i-1)]);save();toast('레이어를 지웠어요. 되돌리기로 복구할 수 있어요')};
+$('lyMerge').onclick=()=>{const i=layers.indexOf(L);if(i<1)return;const B=layers[i-1];push([L,B]);stash();skEnsure(L);skEnsure(B);
+  if(L.skUsed){B.skx.drawImage(L.sk,0,0);B.skUsed=true;B.skDirty=true}
+  B.dots=B.dots.concat(dots.map(d=>({...d})));layers.splice(i,1);setActive(B);save();toast('아래 레이어와 합쳤어요')};
+$('lyName').addEventListener('change',()=>{const v=$('lyName').value.trim().slice(0,40);if(v)L.name=v;renderLayers();draw();save()});
+const setOp=v=>{L.op=clamp(Math.round(+v)||0,0,100);$('lyOp').value=$('lyOpR').value=L.op;draw();save()};
+$('lyOpR').addEventListener('input',()=>setOp($('lyOpR').value));$('lyOp').addEventListener('change',()=>setOp($('lyOp').value));
+
+/* ---------- tabs ---------- */
+const CARRY=['unit','cwMM','chMM','marMM','dpi','cols','dot','dotC','bgC','gC','gOn','maj','majA','majW','ruler','xGrid','bgOff','bw','press','penOnly','skOn','snap','dt'];
+function newTabDoc(base){const s={...DEF};if(base)for(const k of CARRY)s[k]=base[k];s.lock=true;s.rows=rowsFor(s);
+  let i=tabs.length+1;while(tabs.some(t=>t.name=='캔버스 '+i))i++;
+  const X=newLayer('레이어 1',cpOf(s));return{id:uid(),name:'캔버스 '+i,S:s,layers:[X],L:X,undo:[],redo:[],view:null}}
+function stashTab(){if(!TB)return;stash();TB.S={...S};TB.layers=layers;TB.L=L;TB.undo=undoS;TB.redo=redoS;TB.view={...view}}
+function openTab(t){stashTab();TB=t;Object.assign(S,DEF,t.S);layers=t.layers;L=layers.includes(t.L)?t.L:layers[layers.length-1];
+  undoS=t.undo||[];redoS=t.redo||[];pull();brush=S.dotC;sel.clear();
+  if(t.view)view={...t.view};else fit();syncUI();draw();save()}
+function renderTabs(){
+  $('tabs').innerHTML=tabs.map((t,i)=>`<div class="tab${t===TB?' on':''}" role="presentation"><button class="tn" role="tab" aria-selected="${t===TB}" data-t="${i}" title="${t===TB?'다시 누르면 이름을 바꿔요':esc(t.name)}">${esc(t.name)}</button><button class="tx" data-x="${i}" aria-label="${esc(t.name)} 닫기">×</button></div>`).join('')+'<button class="tadd" id="tabAdd">+ 새 탭</button>';
+}
+function addTab(){stashTab();const t=newTabDoc(S);tabs.splice(tabs.indexOf(TB)+1,0,t);openTab(t);setMode('draw');toast('새 캔버스를 열었어요. 그리거나 그림을 불러오세요')}
+function closeTab(i){if(tabs.length<2){toast('탭이 하나뿐이라 닫을 수 없어요');return}const t=tabs[i];
+  askConfirm(`"${t.name}" 탭을 닫을까요?`,'이 탭의 작업이 모두 사라지고 되돌릴 수 없어요. 남겨 두려면 먼저 "작업 파일 저장"을 해 두세요.','탭 닫기',()=>{
+    const cur=t===TB;tabs.splice(i,1);if(cur){TB=null;openTab(tabs[Math.min(i,tabs.length-1)])}else{renderTabs();save()}})}
+function renameTab(b,t){const inp=document.createElement('input');inp.className='tin';inp.value=t.name;inp.maxLength=30;inp.setAttribute('aria-label','탭 이름');b.replaceWith(inp);inp.focus();inp.select();
+  let done=false;const fin=ok=>{if(done)return;done=true;const v=inp.value.trim();if(ok&&v)t.name=v;renderTabs();save()};
+  inp.onkeydown=e=>{if(e.key=='Enter')fin(true);if(e.key=='Escape')fin(false)};inp.onblur=()=>fin(true)}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id=='tabAdd'){addTab();return}
+  if(b.dataset.x!=null){closeTab(+b.dataset.x);return}
+  if(b.dataset.t!=null){const t=tabs[+b.dataset.t];if(t!==TB)openTab(t);else renameTab(b,t)}});
+$('newTab').onclick=addTab;
 
 /* ---------- color picker ---------- */
 let tg='dot',pv='wheel',cmode='rgb',hsv={h:0,s:0,v:0},gest=false;
@@ -615,7 +746,7 @@ $('hex').addEventListener('change',()=>{let v=$('hex').value.trim();if(!v.starts
 document.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>{tg=b.dataset.tg;loadT()});
 document.querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>{pv=b.dataset.pv;try{localStorage.setItem('dotti-pv',pv)}catch{}loadT()});
 $('apSel').onclick=()=>{if(!sel.size){toast('이동 모드에서 먼저 도트를 골라 주세요');return}push();for(const d of sel)d.c=brush;swatches();draw();save();toast(`선택한 도트 ${sel.size}개를 바꿨어요`)};
-$('apAll').onclick=()=>{if(!dots.length)return;push();for(const d of dots)d.c=brush;swatches();draw();save();toast('모든 도트 색을 바꿨어요')};
+$('apAll').onclick=()=>{if(!dots.length)return;push();for(const d of dots)d.c=brush;swatches();draw();save();toast('이 레이어의 모든 도트 색을 바꿨어요')};
 let pal=['#101418','#3d3d3d','#7a7a7a','#b3261e','#e8590c','#f2c94c','#2f7d32','#1e5aa8','#6a3fa0','#8b5e3c'];
 try{const j=JSON.parse(localStorage.getItem('dotti-pal'));if(Array.isArray(j))pal=j.filter(c=>/^#[0-9a-f]{6}$/i.test(c))}catch{}
 function drawPal(){$('saved').innerHTML=pal.map((c,i)=>`<button style="background:${c}" data-c="${c}" data-i="${i}" title="${c}" aria-label="저장한 색 ${c}"></button>`).join('');try{localStorage.setItem('dotti-pal',JSON.stringify(pal))}catch{}}
@@ -627,46 +758,55 @@ $('saved').addEventListener('click',e=>{if(lpFired){lpFired=false;return}const c
 $('saved').addEventListener('contextmenu',e=>{const i=e.target.dataset.i;if(i==null)return;e.preventDefault();clearTimeout(lp);if(!lpFired){pal.splice(+i,1);drawPal()}});
 
 function swatches(){
-  const cnt={};for(const d of dots)cnt[d.c]=(cnt[d.c]||0)+1;
+  stash();const cnt={};for(const X of layers)for(const d of X.dots)cnt[d.c]=(cnt[d.c]||0)+1;
   const cs=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,24);
   $('sw').innerHTML=cs.map(c=>`<button style="background:${c}" data-c="${c}" title="${c} · ${cnt[c]}개" aria-label="색 ${c}" class="${c==brush?'on':''}"></button>`).join('');
 }
 $('sw').addEventListener('click',e=>{const c=e.target.dataset.c;if(c){tg='dot';loadT();setHex(c,false)}});
-$('sw').addEventListener('dblclick',e=>{const c=e.target.dataset.c;if(c){sel=new Set(dots.filter(d=>d.c==c));setMode('move');draw();toast('이 색 도트를 모두 골랐어요')}});
+$('sw').addEventListener('dblclick',e=>{const c=e.target.dataset.c;if(c){sel=new Set(dots.filter(d=>d.c==c));setMode('move');draw();toast('이 레이어에서 이 색 도트를 모두 골랐어요')}});
 
 $('selAll').onclick=()=>{sel=new Set(dots);setMode('move');draw()};
-function delSel(){if(!sel.size)return;push();dots=dots.filter(d=>!sel.has(d));sel.clear();draw();save()}
+function delSel(){if(!sel.size)return;push();dots=dots.filter(d=>!sel.has(d));sel.clear();renderLayers();draw();save()}
 $('selDel').onclick=delSel;$('tbDel').onclick=delSel;
 $('multi').onclick=()=>{multi=!multi;$('multi').classList.toggle('on',multi);if(multi)setMode('move')};
 document.querySelectorAll('[data-xg]').forEach(b=>b.onclick=()=>{S.xGrid=b.dataset.xg=='1';syncUI();save()});
-$('snapSel').onclick=()=>{const t=sel.size?[...sel]:dots;push();for(const d of t){d.x=Math.min(S.cols-.5,Math.max(.5,cellC(d.x)));d.y=Math.min(S.rows-.5,Math.max(.5,cellC(d.y)))}draw();save();toast(sel.size?'선택한 도트를 칸에 맞췄어요':'모든 도트를 칸에 맞췄어요')};
-$('clear').onclick=()=>{if(!dots.length)return;push();dots=[];sel.clear();draw();save();toast('모두 지웠어요. 되돌리기로 복구할 수 있어요')};
-$('blank').onclick=()=>{push(true);src=null;crop=null;S.ulOn=false;dots=[];sel.clear();S.lock=true;skPut(null);skFit();syncUI();fit();setMode('draw');draw();save();$('srcNote').textContent='빈 캔버스예요. 그리기 도구로 펜슬이나 손가락으로 그리면 바로 점이 찍혀요.'};
+$('snapSel').onclick=()=>{const t=sel.size?[...sel]:dots;push();for(const d of t){d.x=Math.min(S.cols-.5,Math.max(.5,cellC(d.x)));d.y=Math.min(S.rows-.5,Math.max(.5,cellC(d.y)))}draw();save();toast(sel.size?'선택한 도트를 칸에 맞췄어요':'이 레이어의 도트를 칸에 맞췄어요')};
+$('clear').onclick=()=>{if(!dots.length)return;push();dots=[];sel.clear();renderLayers();draw();save();toast('이 레이어의 도트를 지웠어요. 되돌리기로 복구할 수 있어요')};
 
+// a picture goes into the active layer if it is empty, otherwise into a new layer
 function openFile(f){if(!f)return;if(!f.type.startsWith('image/')){toast('그림 파일만 열 수 있어요');return}
-  const rd=new FileReader();rd.onload=()=>loadImage(rd.result,im=>{analyze(im);S.lock=true;S.ulOn=false;convert();$('srcNote').textContent=`불러온 그림: ${f.name}`.slice(0,80);toast('변환했어요. 기준과 칸 수로 다듬어 보세요')});rd.readAsDataURL(f)}
+  const nm=f.name.replace(/\.[^.]+$/,'').slice(0,24)||'그림';
+  const rd=new FileReader();rd.onload=()=>loadImage(rd.result,im=>{
+    stash();const empty=!dots.length&&!src&&!L.skUsed;push();
+    if(!empty){const X=newLayer(nm,cpOf(S));skEnsure(X);layers.splice(layers.indexOf(L)+1,0,X);L=X;pull()}
+    L.name=nm;src=L.src=analyze(im);S.ulOn=false;convertCore();sel.clear();syncUI();draw();save();
+    toast(empty?'변환했어요. 기준과 칸 수로 다듬어 보세요':'새 레이어로 불러왔어요')});rd.readAsDataURL(f)}
 $('fImg').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
 stage.addEventListener('dragover',e=>{e.preventDefault();stage.classList.add('drag')});
 stage.addEventListener('dragleave',()=>stage.classList.remove('drag'));
 stage.addEventListener('drop',e=>{e.preventDefault();stage.classList.remove('drag');openFile(e.dataTransfer.files[0])});
 
 function syncUI(){
-  for(const k of ['cols','rows','thr','cov','dot','maj','majA','majW','ul','ps','bw']){$(k).value=S[k];const r=$(k+'R');if(r)r.value=S[k]}
-  for(const k of ['inv','trim','useCol','half','press','penOnly','skOn','lock','gOn','ulOn','snap','bgOff'])$(k).checked=S[k];
+  if(!L)return;
+  for(const k of ['cols','rows','thr','cov','sc','dot','maj','majA','majW','ul','ps','bw']){$(k).value=S[k];const r=$(k+'R');if(r)r.value=S[k]}
+  for(const k of ['inv','trim','useCol','half','press','penOnly','skOn','lock','gOn','ulOn','snap','bgOff','ruler'])$(k).checked=S[k];
   document.querySelectorAll('[data-dt]').forEach(b=>b.classList.toggle('on',b.dataset.dt==S.dt));
   document.querySelectorAll('[data-xg]').forEach(b=>b.classList.toggle('on',+b.dataset.xg==+S.xGrid));
-  swatches();loadT();facts();btnState();
+  renderTabs();renderLayers();swatches();loadT();facts();btnState();
 }
 
 /* ---------- export ---------- */
 let dl=null;
 function svgText(){
-  const o=outSize(),G=geo(),c=G.c,mx=G.gx,my=G.gy,r=c*S.dot/200,f=v=>+v.toFixed(3);
+  stash();const o=outSize(),G=geo(),c=G.c,mx=G.gx,my=G.gy,r=c*S.dot/200,f=v=>+v.toFixed(3);
   let s=`<svg xmlns="http://www.w3.org/2000/svg" width="${f(o.wmm)}mm" height="${f(o.hmm)}mm" viewBox="0 0 ${f(o.wmm)} ${f(o.hmm)}">`;
   if(!S.bgOff)s+=`<rect width="100%" height="100%" fill="${S.bgC}"/>`;
-  if(S.xGrid){const lw=f(Math.max(.05,c/24));s+=`<g stroke="${S.gC}" stroke-width="${lw}" fill="none">`;for(let i=0;i<=S.cols;i++)s+=`<line x1="${f(mx+i*c)}" y1="${f(my)}" x2="${f(mx+i*c)}" y2="${f(my+S.rows*c)}"/>`;for(let j=0;j<=S.rows;j++)s+=`<line x1="${f(mx)}" y1="${f(my+j*c)}" x2="${f(mx+S.cols*c)}" y2="${f(my+j*c)}"/>`;s+='</g>';if(S.maj>0&&S.majA>0){s+=`<g stroke="${darken(S.gC)}" stroke-width="${f(lw*S.majW)}" stroke-opacity="${S.majA/100}" fill="none">`;for(let i=0;i<=S.cols;i+=S.maj)s+=`<line x1="${f(mx+i*c)}" y1="${f(my)}" x2="${f(mx+i*c)}" y2="${f(my+S.rows*c)}"/>`;for(let j=0;j<=S.rows;j+=S.maj)s+=`<line x1="${f(mx)}" y1="${f(my+j*c)}" x2="${f(mx+S.cols*c)}" y2="${f(my+j*c)}"/>`;s+='</g>'}}
-  const by={};for(const d of dots)(by[d.c]||(by[d.c]=[])).push(d);
-  for(const col in by){s+=`<g fill="${col}">`;for(const d of by[col])s+=`<circle cx="${f(mx+d.x*c)}" cy="${f(my+d.y*c)}" r="${f(r*(d.r||1))}"/>`;s+='</g>'}
+  if(S.xGrid){const lw=f(Math.max(.05,c/24));s+=`<g id="grid" stroke="${S.gC}" stroke-width="${lw}" fill="none">`;for(let i=0;i<=S.cols;i++)s+=`<line x1="${f(mx+i*c)}" y1="${f(my)}" x2="${f(mx+i*c)}" y2="${f(my+S.rows*c)}"/>`;for(let j=0;j<=S.rows;j++)s+=`<line x1="${f(mx)}" y1="${f(my+j*c)}" x2="${f(mx+S.cols*c)}" y2="${f(my+j*c)}"/>`;s+='</g>';if(S.maj>0&&S.majA>0){s+=`<g stroke="${darken(S.gC)}" stroke-width="${f(lw*S.majW)}" stroke-opacity="${S.majA/100}" fill="none">`;for(let i=0;i<=S.cols;i+=S.maj)s+=`<line x1="${f(mx+i*c)}" y1="${f(my)}" x2="${f(mx+i*c)}" y2="${f(my+S.rows*c)}"/>`;for(let j=0;j<=S.rows;j+=S.maj)s+=`<line x1="${f(mx)}" y1="${f(my+j*c)}" x2="${f(mx+S.cols*c)}" y2="${f(my+j*c)}"/>`;s+='</g>'}}
+  layers.forEach((X,i)=>{if(!X.vis||!X.dots.length||!X.op)return;
+    s+=`<g id="layer${i+1}" data-name="${esc(X.name)}"${X.op<100?` opacity="${X.op/100}"`:''}>`;
+    const by={};for(const d of X.dots)(by[d.c]||(by[d.c]=[])).push(d);
+    for(const col in by){s+=`<g fill="${col}">`;for(const d of by[col])s+=`<circle cx="${f(mx+d.x*c)}" cy="${f(my+d.y*c)}" r="${f(r*(d.r||1))}"/>`;s+='</g>'}
+    s+='</g>'});
   return s+'</svg>';
 }
 function pngBlob(){
@@ -684,7 +824,7 @@ function withDpi(png,dpi){
   cdv.setUint32(0,9);chunk.set(type,4);chunk.set(data,8);cdv.setUint32(17,crc(chunk.subarray(4,17)));
   const at=33;const out=new Uint8Array(png.length+21);out.set(png.subarray(0,at));out.set(chunk,at);out.set(png.subarray(at),at+21);return out;
 }
-let T;function crc(b){if(!T){T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;T[n]=c>>>0}}let c=0xffffffff;for(const x of b)c=T[(c^x)&255]^(c>>>8);return(c^0xffffffff)>>>0}
+let CRCT;function crc(b){if(!CRCT){CRCT=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;CRCT[n]=c>>>0}}let c=0xffffffff;for(const x of b)c=CRCT[(c^x)&255]^(c>>>8);return(c^0xffffffff)>>>0}
 const stamp=()=>{const o=outSize();return `dotti_${S.cols}x${S.rows}_${Math.round(o.wmm)}x${Math.round(o.hmm)}mm_${S.dpi}dpi`};
 async function saveFile(filename,data,fallback){
   if(dl){try{await dl.save({filename,data});toast('저장했어요');return}catch(err){if(err&&err.code=='declined')return;if(err&&err.code=='rate_limited'){toast('잠시 후 다시 눌러 주세요');return}}}
@@ -703,40 +843,71 @@ async function saveFile(filename,data,fallback){
   fallback();
 }
 let lastSvg='';
-function showModal(title,note,node){$('mT').textContent=title;$('mN').textContent=note;$('mB').replaceChildren(node);$('modal').classList.add('show')}
+function showModal(title,note,node,copy=false){$('mT').textContent=title;$('mN').textContent=note;$('mB').replaceChildren(node);$('mCopy').hidden=!copy;$('mClose').textContent=copy||node.tagName=='IMG'||node.tagName=='P'?'닫기':'취소';$('modal').classList.add('show')}
+function askConfirm(title,note,ok,fn){const b=document.createElement('button');b.className='pri';b.textContent=ok;b.onclick=()=>{$('modal').classList.remove('show');fn()};showModal(title,note,b)}
 $('mClose').onclick=()=>$('modal').classList.remove('show');
 $('modal').onclick=e=>{if(e.target.id=='modal')$('modal').classList.remove('show')};
 $('mCopy').onclick=async()=>{try{await navigator.clipboard.writeText(lastSvg||svgText());toast('SVG 코드를 복사했어요')}catch{toast('복사하지 못했어요')}};
 $('xPng').onclick=async()=>{const b=await pngBlob();if(!b)return;saveFile(stamp()+'.png',b,()=>{const im=new Image();im.src=URL.createObjectURL(b);showModal('PNG 미리보기','이 화면에서는 바로 저장이 안 돼요. 그림을 길게 누르거나 우클릭해서 저장하세요.',im)})};
-$('xSvg').onclick=()=>{lastSvg=svgText();saveFile(stamp()+'.svg',lastSvg,()=>{const im=new Image();im.src=URL.createObjectURL(new Blob([lastSvg],{type:'image/svg+xml'}));showModal('SVG 미리보기','이 화면에서는 바로 저장이 안 돼요. 아래 버튼으로 SVG 코드를 복사해 .svg 파일로 저장하세요.',im)})};
-function project(){return JSON.stringify({app:'dotti',v:1,S,dots:dots.map(packDot),cropN:crop&&src?{x:crop.x/src.W,y:crop.y/src.H,w:crop.w/src.W,h:crop.h/src.H}:null,img:src?src.url:null,sketch:skUsed?sk.toDataURL('image/png'):null})}
-$('xJson').onclick=()=>{const t=project();saveFile(stamp()+'.json',t,()=>{const p=document.createElement('p');p.className='note';p.textContent='이 화면에서는 파일 저장이 안 돼요. 작업은 이 브라우저에 자동 저장되고 있어요.';showModal('작업 파일',' ',p)})};
-$('fJson').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const rd=new FileReader();rd.onload=()=>{try{push();load(JSON.parse(rd.result));toast('작업 파일을 열었어요')}catch{toast('작업 파일을 읽지 못했어요')}};rd.readAsText(f)};
+$('xSvg').onclick=()=>{lastSvg=svgText();saveFile(stamp()+'.svg',lastSvg,()=>{const im=new Image();im.src=URL.createObjectURL(new Blob([lastSvg],{type:'image/svg+xml'}));showModal('SVG 미리보기','이 화면에서는 바로 저장이 안 돼요. 아래 버튼으로 SVG 코드를 복사해 .svg 파일로 저장하세요.',im,true)})};
 
-/* ---------- persistence ---------- */
-let saveT=0;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('dotti-v1',project())}catch{try{const o=JSON.parse(project());o.img=null;localStorage.setItem('dotti-v1',JSON.stringify(o))}catch{}}},400)}
-function load(o){
-  if(!o||o.app!='dotti')throw 0;
-  Object.assign(S,o.S||{});dots=(o.dots||[]).map(a=>({x:+a[0],y:+a[1],c:String(a[2]).match(/^#[0-9a-f]{6}$/i)?a[2]:'#101418',r:+a[3]>0?Math.min(4,+a[3]):1,k:a[4]?1:0}));cellMap=null;skPut(null);
-  if(o.sketch&&/^data:image\/png/.test(o.sketch))loadImage(o.sketch,im=>{const K=skSize();sk.width=S.cols*K;sk.height=S.rows*K;skK=K;skC=S.cols;skR=S.rows;skx.drawImage(im,0,0,sk.width,sk.height);skUsed=true;draw()});
-  brush=S.dotC;crop=null;sel.clear();src=null;const cn=o.cropN;
-  const done=()=>{syncUI();fit();draw();save()};
-  if(o.img&&/^data:image\//.test(o.img))loadImage(o.img,im=>{analyze(im);if(cn)crop={x:cn.x*src.W,y:cn.y*src.H,w:cn.w*src.W,h:cn.h*src.H};done()});
-  done();
-}
+/* ---------- save / load ---------- */
+function serLayer(X){if(X.skDirty){X.skURL=X.skUsed?X.sk.toDataURL('image/png'):null;X.skDirty=false}
+  return{id:X.id,name:X.name,vis:X.vis,op:X.op,cp:X.cp,dots:X.dots.map(packDot),img:X.src?X.src.url:X.imgURL,
+    cropN:X.crop&&X.src?{x:X.crop.x/X.src.W,y:X.crop.y/X.src.H,w:X.crop.w/X.src.W,h:X.crop.h/X.src.H}:null,sketch:X.skUsed?X.skURL:null,k:X.k,sw:X.sk.width,sh:X.sk.height}}
+function serTab(t){return{id:t.id,name:t.name,S:t.S,act:Math.max(0,t.layers.indexOf(t.L)),layers:t.layers.map(serLayer)}}
+function stateJSON(){stashTab();return JSON.stringify({app:'dotti',v:2,cur:tabs.indexOf(TB),tabs:tabs.map(serTab)})}
+function deLayer(o){
+  const X=newLayer(String(o.name||'레이어').slice(0,40),{...cpOf(DEF),...(o.cp||{})});
+  X.id=o.id||X.id;X.vis=o.vis!==false;X.op=clamp(+(o.op??100),0,100);X.dots=(o.dots||[]).map(unpackDot);
+  if(o.img&&/^data:image\//.test(o.img)){X.imgURL=o.img;loadImage(o.img,im=>{X.src=analyze(im);const n=o.cropN;if(n)X.crop={x:n.x*X.src.W,y:n.y*X.src.H,w:n.w*X.src.W,h:n.h*X.src.H};if(X===L){src=X.src;crop=X.crop}draw()})}
+  X.sk.width=Math.max(1,o.sw|0);X.sk.height=Math.max(1,o.sh|0);X.k=+o.k||1;
+  if(o.sketch&&/^data:image\/png/.test(o.sketch)){X.skUsed=true;X.skURL=o.sketch;loadImage(o.sketch,im=>{X.skx.drawImage(im,0,0,X.sk.width,X.sk.height);draw()})}
+  return X}
+function deTab(o){const s={...DEF,...(o.S||{})};const t={id:o.id||uid(),name:String(o.name||'캔버스').slice(0,30),S:s,layers:(o.layers||[]).map(deLayer),undo:[],redo:[],view:null};
+  if(!t.layers.length)t.layers=[newLayer('레이어 1',cpOf(s))];t.L=t.layers[clamp(o.act|0,0,t.layers.length-1)];return t}
+// work saved by the first version: one layer, grid sized to the picture
+function fromV1(o,name){
+  const s={...DEF,...(o.S||{})},m=s.marMM,oc=s.cellAuto===false&&s.cellMM?s.cellMM:Math.min((s.cwMM-2*m)/s.cols,(s.chMM-2*m)/s.rows),ogx=(s.cwMM-s.cols*oc)/2,ogy=(s.chMM-s.rows*oc)/2,orow=s.rows;
+  delete s.cellAuto;delete s.cellMM;s.lock=true;s.rows=rowsFor(s);
+  const nc=Math.min((s.cwMM-2*m)/s.cols,(s.chMM-2*m)/s.rows),ngx=(s.cwMM-s.cols*nc)/2,ngy=(s.chMM-s.rows*nc)/2;
+  const t={id:uid(),name:name||'캔버스 1',S:s,undo:[],redo:[],view:null};
+  const X=newLayer('레이어 1',cpOf(s));
+  X.dots=(o.dots||[]).map(unpackDot).map(d=>({...d,x:(ogx+d.x*oc-ngx)/nc,y:(ogy+d.y*oc-ngy)/nc,r:d.r*oc/nc}));
+  if(o.img&&/^data:image\//.test(o.img)){X.imgURL=o.img;loadImage(o.img,im=>{X.src=analyze(im);if(X===L)src=X.src;draw()})}
+  const k=kFor(s);X.sk.width=Math.max(1,Math.round(s.cwMM*k));X.sk.height=Math.max(1,Math.round(s.chMM*k));X.k=k;
+  if(o.sketch&&/^data:image\/png/.test(o.sketch)){X.skUsed=true;X.skDirty=true;loadImage(o.sketch,im=>{X.skx.drawImage(im,ogx*k,ogy*k,s.cols*oc*k,orow*oc*k);X.skDirty=true;draw();save()})}
+  t.layers=[X];t.L=X;return t}
+$('xJson').onclick=()=>{stashTab();const t=JSON.stringify({app:'dotti',v:2,tab:serTab(TB)});saveFile(stamp()+'.json',t,()=>{const p=document.createElement('p');p.className='note';p.textContent='이 화면에서는 파일 저장이 안 돼요. 작업은 이 기기에 자동 저장되고 있어요.';showModal('작업 파일',' ',p)})};
+$('fJson').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const o=JSON.parse(rd.result);if(!o||o.app!='dotti')throw 0;
+  const t=o.v==2&&o.tab?deTab(o.tab):fromV1(o,f.name.replace(/\.[^.]+$/,'').slice(0,30));stashTab();tabs.splice(tabs.indexOf(TB)+1,0,t);openTab(t);toast('작업 파일을 새 탭으로 열었어요')}catch{toast('작업 파일을 읽지 못했어요')}};rd.readAsText(f)};
+
+// autosave: IndexedDB (room for pictures and several tabs), localStorage as a backup
+let idb=null;
+const idbOpen=()=>new Promise(res=>{try{const r=indexedDB.open('dotti',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch{res(null)}});
+const idbGet=k=>new Promise(res=>{if(!idb)return res(null);try{const q=idb.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)}catch{res(null)}});
+const idbPut=(k,v)=>{if(!idb)return;try{idb.transaction('kv','readwrite').objectStore('kv').put(v,k)}catch{}};
+let saveT=0,ready=false;
+function saveNow(){clearTimeout(saveT);if(!ready||!TB)return;const j=stateJSON();idbPut('state',j);
+  try{if(j.length<4.5e6)localStorage.setItem('dotti-v2',j);else if(idb)localStorage.removeItem('dotti-v2');else{const o=JSON.parse(j);o.tabs.forEach(t=>t.layers.forEach(x=>x.img=null));localStorage.setItem('dotti-v2',JSON.stringify(o))}}catch{}}
+function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,600)}
+addEventListener('pagehide',saveNow);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow()});
 
 /* ---------- toast ---------- */
-let tT=0;function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>el.classList.remove('show'),2200)}
+let tT=0;function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>el.classList.remove('show'),2400)}
 
 /* ---------- start ---------- */
 new ResizeObserver(resize).observe(stage);
 try{pv=localStorage.getItem('dotti-pv')||'wheel'}catch{}
-drawPal();buildChan();
-setMode('move');
-let restored=false;
-try{const j=localStorage.getItem('dotti-v1');if(j){load(JSON.parse(j));restored=true;$('srcNote').textContent='지난 작업을 이어서 열었어요.'}}catch{}
-if(!restored){syncUI();loadImage(sample(),im=>{analyze(im);convert(false)})}
-resize();
+drawPal();buildChan();setMode('move');
+(async()=>{
+  idb=await idbOpen();
+  let st=await idbGet('state');if(!st)try{st=localStorage.getItem('dotti-v2')}catch{}
+  if(st)try{const o=JSON.parse(st);tabs=(o.tabs||[]).map(deTab);if(tabs.length){openTab(tabs[clamp(o.cur|0,0,tabs.length-1)]);$('srcNote').textContent='지난 작업을 이어서 열었어요.'}}catch{tabs=[]}
+  if(!tabs.length)try{const j=localStorage.getItem('dotti-v1');if(j){tabs=[fromV1(JSON.parse(j))];openTab(tabs[0]);$('srcNote').textContent='지난 작업을 이어서 열었어요. 이제 그리드가 캔버스 전체에 깔려요.'}}catch{tabs=[]}
+  if(!tabs.length){const t=newTabDoc(null);tabs=[t];openTab(t);loadImage(sample(),im=>{L.name='예시 꽃';src=L.src=analyze(im);convertCore();syncUI();draw();save()})}
+  ready=true;resize();fit();draw();save();
+})();
 (async()=>{try{dl=await window.claude?.use?.('downloads')}catch{dl=null}})();
 }
 if('serviceWorker' in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
